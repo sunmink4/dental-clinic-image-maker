@@ -212,6 +212,36 @@
         <Setter Property="MinWidth" Value="1000" />
         <Setter Property="MinHeight" Value="640" />
 
+        <!--  타이틀바 왼쪽: 왼쪽 상세 설정 패널 접기/펴기.  -->
+        <Setter Property="TitleBarLeftContent">
+            <Setter.Value>
+                <ToggleButton
+                    Width="32"
+                    Height="26"
+                    Margin="6,0,0,0"
+                    Content="☰"
+                    IsChecked="{Binding IsSettingsPanelOpen, Mode=TwoWay}"
+                    ToolTip="왼쪽 상세 설정 접기 / 펴기"
+                    WindowChrome.IsHitTestVisibleInChrome="True">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.FontSize="15" TextElement.Foreground="#CCCCCC" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#3C3C3C" />
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#505050" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+            </Setter.Value>
+        </Setter>
+
         <!--  타이틀바 가운데: 보낼 서비스 고르기. 고른 서비스의 브라우저가 오른쪽에 뜬다.  -->
         <Setter Property="TitleBarContent">
             <Setter.Value>
@@ -255,21 +285,154 @@
                             </ControlTemplate>
                         </ToggleButton.Template>
                     </ToggleButton>
+                    <!--  랜덤 조합 생성(치과 상황 · 환자 입안 반반). 좋아요 가중치로 뽑는다. 장 수는 옆 스피너로 1~50.  -->
+                    <!--  장 수 스피너: 칸에 직접 적거나 ▲▼(누르고 있으면 반복) · 마우스 휠로 1~50.  -->
+                    <Border
+                        Width="58"
+                        Height="26"
+                        Margin="18,0,0,0"
+                        BorderBrush="#555555"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        ToolTip="랜덤 생성 장 수(1~50). ▲▼ 나 마우스 휠로 바꾼다.">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="DailyCountBox"
+                                Padding="0"
+                                HorizontalContentAlignment="Center"
+                                VerticalContentAlignment="Center"
+                                Background="#1E1E1E"
+                                BorderThickness="0"
+                                CaretBrush="White"
+                                Foreground="White"
+                                Text="{Binding DailyCount, UpdateSourceTrigger=PropertyChanged}"
+                                WindowChrome.IsHitTestVisibleInChrome="True">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Up" Command="{Binding IncreaseDailyCountCommand}" />
+                                    <KeyBinding Key="Down" Command="{Binding DecreaseDailyCountCommand}" />
+                                    <MouseBinding Command="{Binding IncreaseDailyCountCommand}" Gesture="{x:Static units:WheelGesture.Up}" />
+                                    <MouseBinding Command="{Binding DecreaseDailyCountCommand}" Gesture="{x:Static units:WheelGesture.Down}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <RepeatButton
+                                    Grid.Row="0"
+                                    Command="{Binding IncreaseDailyCountCommand}"
+                                    Content="▲"
+                                    Delay="400"
+                                    Interval="80"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Border x:Name="Bd" Background="#3C3C3C">
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="7"
+                                                    Foreground="#CCCCCC"
+                                                    Text="{TemplateBinding Content}" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#505050" />
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#0078D4" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                                <RepeatButton
+                                    Grid.Row="1"
+                                    Command="{Binding DecreaseDailyCountCommand}"
+                                    Content="▼"
+                                    Delay="400"
+                                    Interval="80"
+                                    WindowChrome.IsHitTestVisibleInChrome="True">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Border x:Name="Bd" Background="#3C3C3C">
+                                                <TextBlock
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="7"
+                                                    Foreground="#CCCCCC"
+                                                    Text="{TemplateBinding Content}" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#505050" />
+                                                </Trigger>
+                                                <Trigger Property="IsPressed" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="#0078D4" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <TextBlock
+                        Margin="4,0,8,0"
+                        VerticalAlignment="Center"
+                        Foreground="#CCCCCC"
+                        Text="장" />
+                    <Button
+                        Height="26"
+                        MinWidth="90"
+                        Padding="10,0"
+                        Command="{Binding MakeDailyCommand}"
+                        Content="🎲 랜덤 생성"
+                        ToolTip="좋아요 가중치로 치과 상황 · 환자 입안 랜덤 조합을 지금 만든다"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border
+                                    x:Name="Bd"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="#7A3B5E"
+                                    CornerRadius="4">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#A04E7C" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#5E2D48" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                 </StackPanel>
             </Setter.Value>
         </Setter>
 
         <Setter Property="Content">
             <Setter.Value>
-                <Grid>
+                <Grid x:Name="MainGrid">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="440" MinWidth="360" />
                         <ColumnDefinition Width="4" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!--  ===== 왼쪽: 프롬프트 만들기 =====  -->
-                    <Grid Grid.Column="0">
+                    <!--  ===== 왼쪽: 프롬프트 만들기 (타이틀바 ☰ 로 접는다) =====  -->
+                    <Grid x:Name="LeftPanel" Grid.Column="0">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
@@ -883,6 +1046,7 @@
                     </Grid>
 
                     <GridSplitter
+                        x:Name="LeftSplitter"
                         Grid.Column="1"
                         HorizontalAlignment="Stretch"
                         Background="#2D2D2D" />
@@ -899,7 +1063,7 @@
 
                         <Border
                             Grid.Row="1"
-                            Height="180"
+                            Height="205"
                             Background="#252526"
                             BorderBrush="#3C3C3C"
                             BorderThickness="0,1,0,0">
@@ -922,6 +1086,28 @@
                                         DockPanel.Dock="Right"
                                         FontSize="12"
                                         Style="{StaticResource SecondaryButtonStyle}" />
+                                    <Button
+                                        Width="80"
+                                        Height="24"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding ApplyTasteCommand}"
+                                        Content="내 취향"
+                                        DockPanel.Dock="Right"
+                                        FontSize="12"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        ToolTip="{Binding TasteSummary}"
+                                        ToolTipService.ShowDuration="60000" />
+                                    <Button
+                                        Width="90"
+                                        Height="24"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding MakeDailyCommand}"
+                                        Content="{Binding DailyCount}"
+                                        ContentStringFormat="랜덤 {0}장 더"
+                                        DockPanel.Dock="Right"
+                                        FontSize="12"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        ToolTip="좋아요 가중치로 랜덤 조합을 지금 만든다" />
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         FontSize="12"
@@ -982,6 +1168,30 @@
                                                         FontSize="11"
                                                         Style="{StaticResource SecondaryButtonStyle}"
                                                         ToolTip="다음 요청의 참고 이미지로 첨부" />
+                                                </StackPanel>
+                                                <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
+                                                    <Button
+                                                        Width="66"
+                                                        Height="20"
+                                                        Command="{Binding DataContext.ToggleLikeCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="{Binding HeartText}"
+                                                        FontSize="11"
+                                                        Foreground="#F48FB1"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        ToolTip="마음에 들면 누르세요. 이 조합이 다음 랜덤에 더 자주 나옵니다."
+                                                        Visibility="{Binding HasPicks, Converter={StaticResource BoolToVis}}" />
+                                                    <Button
+                                                        Width="66"
+                                                        Height="20"
+                                                        Margin="4,0,0,0"
+                                                        Command="{Binding DataContext.DeleteResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        CommandParameter="{Binding}"
+                                                        Content="✕ 삭제"
+                                                        FontSize="11"
+                                                        Foreground="#E57373"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        ToolTip="휴지통으로 보낸다. 랜덤 그림이면 이 조합이 다음 랜덤에 덜 나온다." />
                                                 </StackPanel>
                                             </StackPanel>
                                         </DataTemplate>

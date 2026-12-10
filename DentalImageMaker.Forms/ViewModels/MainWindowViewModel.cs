@@ -72,6 +72,8 @@ public partial class MainWindowViewModel : ObservableObject
         References.CollectionChanged += (_, _) => OnPropertyChanged(nameof(FinalPrompt));
         _provider = settings.LastProvider;
         _outputFolder = settings.OutputFolder;
+        _isSettingsPanelOpen = settings.SettingsPanelOpen;
+        InitDaily();
     }
 
     // ---------- 선택지 ----------
@@ -529,6 +531,16 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FinalPrompt))]
     private bool _continueChat;
 
+    /// <summary>왼쪽 상세 설정 패널을 펼쳤는지. 접으면 브라우저가 넓어진다(MainWindow 가 열 너비를 바꾼다).</summary>
+    [ObservableProperty]
+    private bool _isSettingsPanelOpen = true;
+
+    partial void OnIsSettingsPanelOpenChanged(bool value)
+    {
+        _settings.SettingsPanelOpen = value;
+        _settings.Save();
+    }
+
     [ObservableProperty]
     private string _outputName = "";
 
@@ -536,7 +548,7 @@ public partial class MainWindowViewModel : ObservableObject
     private string _outputFolder;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RunQueueCommand), nameof(StopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RunQueueCommand), nameof(StopCommand), nameof(MakeDailyCommand))]
     private bool _isBusy;
 
     [ObservableProperty]
@@ -927,6 +939,9 @@ public partial class MainWindowViewModel : ObservableObject
             Kind = Kind,
             NewChat = !ContinueChat,
             References = References.ToList(),
+            // 새로 보내는 생성은 고른 조합을 취향으로 남긴다(이어서 보내기는 수정 요청이라 뺀다).
+            Picks = ContinueChat ? null : CurrentPicks(),
+            Manual = true,
             ExampleKeys = CameraSlots.Concat(SituationSlots).Concat(MouthSlots).Concat(TreatmentSlots.Where(s => !s.Id.StartsWith("room.", StringComparison.Ordinal)))
                 .Where(s => s.IsVisible && s.IsSet)
                 .Select(s => s.Selected.Key)
@@ -979,7 +994,9 @@ public partial class MainWindowViewModel : ObservableObject
                     item.Status = JobStatus.Done;
                     item.Message = string.Join(", ", result.Files.Select(f => Path.GetFileName(f)));
                     foreach (var file in result.Files)
-                        Results.Insert(0, new ResultItem(file, item.Provider, item.Prompt));
+                        Results.Insert(0, new ResultItem(file, item.Provider, item.Prompt, item.Picks));
+                    if (item.Picks is not null)
+                        RecordTaste(item, result.Files);
                     AddMissingExamples(item, result.Files);
                     failures = 0;
                     // 다음 항목이 이어서 보내기라면 방금 받은 채팅에 이어진다.

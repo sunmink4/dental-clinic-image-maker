@@ -52,6 +52,15 @@ public sealed class AppSettings
     /// <summary>대기열이 연속으로 이만큼 실패하면 한도에 걸린 것으로 보고 멈춘다.</summary>
     public int MaxConsecutiveFailures { get; set; } = 3;
 
+    /// <summary>랜덤 생성 장 수(치과 상황 · 환자 입안을 번갈아 반반). 화면에서 바꾼다.</summary>
+    public int DailyCount { get; set; } = 10;
+
+    /// <summary>왼쪽 상세 설정 패널을 펴 둘지(타이틀바 ☰ 로 접는다).</summary>
+    public bool SettingsPanelOpen { get; set; } = true;
+
+    /// <summary>랜덤 · 직접 생성으로 받은 그림과 그 조합, 좋아요 · 삭제 여부. 좋아요 · 직접 생성은 올리고 삭제는 내리는 가중치가 된다.</summary>
+    public List<TasteEntry> DailyHistory { get; set; } = [];
+
     public static AppSettings Load()
     {
         try
@@ -65,6 +74,8 @@ public sealed class AppSettings
                         loaded.OutputFolder = DefaultOutputFolder;
                     if (loaded.MaxConsecutiveFailures < 1)
                         loaded.MaxConsecutiveFailures = 3;
+                    if (loaded.DailyCount < 1)
+                        loaded.DailyCount = 10;
                     return loaded;
                 }
             }
@@ -98,4 +109,22 @@ public sealed class CustomRule
 {
     public string Text { get; set; } = "";
     public bool IsOn { get; set; } = true;
+}
+
+/// <summary>랜덤 조합 그림 한 장: 파일, 칸 Id → 선택지 Key(화풍은 "style" → 이름), 좋아요.</summary>
+public sealed class TasteEntry
+{
+    public string Path { get; set; } = "";
+    public string Date { get; set; } = "";
+    public Dictionary<string, string> Picks { get; set; } = [];
+    public bool Liked { get; set; }
+
+    /// <summary>랜덤이 아니라 내가 직접 골라 생성한 그림. 좋아요와 거의 같게 친다(직접 고른 것이 곧 취향).</summary>
+    public bool Manual { get; set; }
+
+    /// <summary>사용자가 결과 칸에서 지운 그림. 이 조합의 선택지는 다음 랜덤에서 덜 뽑힌다.</summary>
+    public bool Deleted { get; set; }
+
+    /// <summary>지운 때(yyyy-MM-dd HH:mm). 지우지 않았으면 빈 값.</summary>
+    public string DeletedAt { get; set; } = "";
 }
