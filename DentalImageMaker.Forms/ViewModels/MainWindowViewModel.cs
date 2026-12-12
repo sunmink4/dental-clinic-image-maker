@@ -54,6 +54,7 @@ public partial class MainWindowViewModel : ObservableObject
         _provider = settings.LastProvider;
         _outputFolder = settings.OutputFolder;
         _isSettingsPanelOpen = settings.SettingsPanelOpen;
+        _isResultsPanelOpen = settings.ResultsPanelOpen;
         InitDaily();
         if (PromptLibrary.LoadError is { } packError)
             Status = packError;
@@ -581,6 +582,22 @@ public partial class MainWindowViewModel : ObservableObject
         _settings.SettingsPanelOpen = value;
         _settings.Save();
     }
+
+    /// <summary>아래 결과 줄을 펼쳤는지. 접으면 머리글만 남고 브라우저가 넓어진다.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResultsToggleText))]
+    private bool _isResultsPanelOpen = true;
+
+    public string ResultsToggleText => IsResultsPanelOpen ? "▾" : "▸";
+
+    partial void OnIsResultsPanelOpenChanged(bool value)
+    {
+        _settings.ResultsPanelOpen = value;
+        _settings.Save();
+    }
+
+    [RelayCommand]
+    private void ToggleResultsPanel() => IsResultsPanelOpen = !IsResultsPanelOpen;
 
     [ObservableProperty]
     private string _outputName = "";

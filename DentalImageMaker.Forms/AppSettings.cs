@@ -61,6 +61,9 @@ public sealed class AppSettings
     /// <summary>왼쪽 상세 설정 패널을 펴 둘지(타이틀바 ☰ 로 접는다).</summary>
     public bool SettingsPanelOpen { get; set; } = true;
 
+    /// <summary>아래 결과 줄을 펴 둘지(머리글의 ▾ 로 접는다).</summary>
+    public bool ResultsPanelOpen { get; set; } = true;
+
     /// <summary>랜덤 · 직접 생성으로 받은 그림과 그 조합, 좋아요 · 삭제 여부. 좋아요 · 직접 생성은 올리고 삭제는 내리는 가중치가 된다.</summary>
     public List<TasteEntry> DailyHistory { get; set; } = [];
 
