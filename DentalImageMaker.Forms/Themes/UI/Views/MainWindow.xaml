@@ -592,7 +592,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!--  등장인물: 고른 값은 settings.json 에 저장돼 다음 실행에도 같은 주인공으로 시작한다  -->
+                                <!--  등장인물: 고른 값은 settings.json 에 저장돼 다음 실행에도 같은 주인공으로 시작한다. 칸 구성 편집에서 숨긴 묶음은 통째로 숨긴다.  -->
+                                <StackPanel Visibility="{Binding ShowDentistGroup, Converter={StaticResource BoolToVis}}">
                                 <DockPanel Margin="0,14,0,0" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
                                     <Button
                                         Width="60"
@@ -622,7 +623,9 @@
                                     IsEnabled="{Binding IncludeDentist}"
                                     ItemsSource="{Binding DentistSlots}"
                                     Style="{StaticResource SlotList}" />
+                                </StackPanel>
 
+                                <StackPanel Visibility="{Binding ShowHygienistGroup, Converter={StaticResource BoolToVis}}">
                                 <DockPanel Margin="0,14,0,0" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
                                     <Button
                                         Width="60"
@@ -652,7 +655,9 @@
                                     IsEnabled="{Binding IncludeHygienist}"
                                     ItemsSource="{Binding HygienistSlots}"
                                     Style="{StaticResource SlotList}" />
+                                </StackPanel>
 
+                                <StackPanel Visibility="{Binding ShowPatientGroup, Converter={StaticResource BoolToVis}}">
                                 <DockPanel Margin="0,14,0,0">
                                     <Button
                                         Width="60"
@@ -779,6 +784,44 @@
                                     </ItemsControl>
                                     <TextBlock Style="{StaticResource HintText}" Text="{Binding ToothChartSummary}" />
                                 </StackPanel>
+                                </StackPanel>
+
+                                <!--  칸 구성 편집에서 만든 묶음(보호자 등). 치과 상황 장면에서만 보인다.  -->
+                                <ItemsControl ItemsSource="{Binding CustomGroups}" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <DockPanel Margin="0,14,0,0">
+                                                    <Button
+                                                        Width="60"
+                                                        Height="22"
+                                                        Command="{Binding ResetCommand}"
+                                                        Content="초기화"
+                                                        DockPanel.Dock="Right"
+                                                        FontSize="11"
+                                                        Style="{StaticResource SecondaryButtonStyle}" />
+                                                    <CheckBox
+                                                        Margin="0,0,10,0"
+                                                        VerticalAlignment="Center"
+                                                        Content="프롬프트에 넣기"
+                                                        DockPanel.Dock="Right"
+                                                        IsChecked="{Binding IsIncluded}"
+                                                        Style="{StaticResource DarkCheck}" />
+                                                    <TextBlock
+                                                        Margin="0"
+                                                        VerticalAlignment="Center"
+                                                        Style="{StaticResource SectionLabel}"
+                                                        Text="{Binding Title}" />
+                                                </DockPanel>
+                                                <ItemsControl
+                                                    Margin="0,4,0,0"
+                                                    IsEnabled="{Binding IsIncluded}"
+                                                    ItemsSource="{Binding Slots}"
+                                                    Style="{StaticResource SlotList}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
 
                                 <DockPanel Margin="0,14,0,0" Visibility="{Binding ShowTreatmentSection, Converter={StaticResource BoolToVis}}">
                                     <Button
@@ -802,6 +845,7 @@
                                     Style="{StaticResource SlotList}" />
 
                                 <!--  카메라 구도: 각도·방향은 숫자를 넣은 별도 문장으로 붙는다  -->
+                                <StackPanel Visibility="{Binding ShowCameraGroup, Converter={StaticResource BoolToVis}}">
                                 <DockPanel Margin="0,14,0,0">
                                     <Button
                                         Width="60"
@@ -821,6 +865,7 @@
                                     Margin="0,4,0,0"
                                     ItemsSource="{Binding CameraSlots}"
                                     Style="{StaticResource SlotList}" />
+                                </StackPanel>
 
                                 <DockPanel Margin="0,14,0,6">
                                     <Button
@@ -993,6 +1038,15 @@
                                         FontSize="12"
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         ToolTip="사이트 화면이 바뀌어 자동 조작이 안 될 때 sites.json 을 고친다" />
+                                    <Button
+                                        Height="28"
+                                        Margin="6,0,0,0"
+                                        Padding="10,0"
+                                        Command="{Binding EditLayoutCommand}"
+                                        Content="칸 구성 편집"
+                                        FontSize="12"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        ToolTip="치과의사 · 위생사 · 환자 같은 묶음과 그 안의 칸을 보이고 숨기거나, 새 묶음(보호자 등) · 새 칸(안경 등)을 만든다" />
                                     <Button
                                         Width="110"
                                         Height="28"

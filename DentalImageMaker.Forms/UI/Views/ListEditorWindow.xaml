@@ -132,6 +132,15 @@
                     DockPanel.Dock="Top"
                     Style="{StaticResource Label}"
                     Text="선택지 (맨 위가 기본값)" />
+                <Button
+                    x:Name="SuggestButton"
+                    Height="28"
+                    Margin="0,6,0,0"
+                    Click="OnSuggestClick"
+                    Content="✨ AI 추천으로 추가…"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    ToolTip="이 목록에 더할 만한 선택지를 Gemini 에 물어 보고, 고른 것만 추가합니다." />
                 <UniformGrid
                     Margin="0,8,0,0"
                     Columns="4"

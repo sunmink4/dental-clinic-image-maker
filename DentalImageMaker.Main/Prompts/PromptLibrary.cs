@@ -49,6 +49,18 @@ public static class PromptLibrary
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DentalImageMaker", "packs", "dental.lists.json");
 
+    /// <summary>앱의 '칸 구성 편집'으로 바꾼 칸 구성(숨긴 묶음 · 칸, 사용자 묶음 · 칸).</summary>
+    public static readonly string LayoutPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DentalImageMaker", "packs", "dental.layout.json");
+
+    private static readonly JsonSerializerOptions LayoutJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     private static PromptPack? _pack;
 
     /// <summary>사용자 팩 · 편집한 목록을 읽다 실패했을 때의 까닭(기본으로 대신 시작). 없으면 null.</summary>
@@ -61,15 +73,52 @@ public static class PromptLibrary
         {
             if (_pack is null)
             {
-                _pack = PromptPack.Load(UserPackPath, ReadListOverrides(out var overrideError), out var error);
-                LoadError = overrideError ?? error;
+                var lists = ReadListOverrides(out var overrideError);
+                var layout = ReadLayout(out var layoutError);
+                _pack = PromptPack.Load(UserPackPath, lists, layout, out var error);
+                LoadError = overrideError ?? layoutError ?? error;
             }
             return _pack;
         }
     }
 
     /// <summary>편집한 목록을 뺀 팩. '기본값으로 되돌리기'가 쓴다.</summary>
-    public static PromptPack BasePack() => PromptPack.Load(UserPackPath, null, out _);
+    /// <summary>칸 구성은 그대로 두므로 사용자 칸의 기본 목록('지정 안 함' 하나)도 들어 있다.</summary>
+    public static PromptPack BasePack() => PromptPack.Load(UserPackPath, null, ReadLayout(out _), out _);
+
+    /// <summary>지금 칸 구성. 파일이 없거나 깨졌으면 빈 구성.</summary>
+    public static PackLayout CurrentLayout() => ReadLayout(out _) ?? new PackLayout();
+
+    /// <summary>칸 구성을 저장한다. 지운 사용자 칸의 편집 목록도 함께 지운다.</summary>
+    public static void SaveLayout(PackLayout layout)
+    {
+        var removedLists = CurrentLayout().CustomSlots.Select(s => s.ListId)
+            .Except(layout.CustomSlots.Select(s => s.ListId))
+            .ToList();
+        Directory.CreateDirectory(Path.GetDirectoryName(LayoutPath)!);
+        if (layout.IsEmpty)
+            File.Delete(LayoutPath);
+        else
+            File.WriteAllText(LayoutPath, JsonSerializer.Serialize(layout, LayoutJson));
+        if (removedLists.Count > 0)
+            SaveListOverrides(removedLists.ToDictionary(id => id, _ => (IReadOnlyList<PromptOption>?)null));
+    }
+
+    private static PackLayout? ReadLayout(out string? error)
+    {
+        error = null;
+        if (!File.Exists(LayoutPath))
+            return null;
+        try
+        {
+            return JsonSerializer.Deserialize<PackLayout>(File.ReadAllText(LayoutPath), LayoutJson);
+        }
+        catch (JsonException ex)
+        {
+            error = $"{Path.GetFileName(LayoutPath)} 을 읽지 못해 기본 칸 구성을 씁니다: {ex.Message}";
+            return null;
+        }
+    }
 
     /// <summary>팩을 다시 읽는다(목록을 편집한 뒤).</summary>
     public static void Reload()

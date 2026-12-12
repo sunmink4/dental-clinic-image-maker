@@ -34,11 +34,24 @@ public sealed record SlotDefinition(string Id, string Title, string Group, strin
     public SlotCondition? OmitWhen { get; init; }
     public IReadOnlyList<SlotVariant> Variants { get; init; } = [];
 
+    /// <summary>칸 구성 편집에서 숨긴 칸(화면 · 프롬프트에서 빠진다).</summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>사용자가 만든 칸(지울 수 있다).</summary>
+    public bool IsCustom { get; init; }
+
     /// <summary>기본 목록과 모든 변형 목록의 선택지(취향 기록에서 이름을 찾을 때).</summary>
     public IEnumerable<PromptOption> AllOptions => Options.Concat(Variants.SelectMany(v => v.Options));
 }
 
-public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnlyList<SlotDefinition> Slots);
+public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnlyList<SlotDefinition> Slots)
+{
+    /// <summary>칸 구성 편집에서 숨긴 묶음.</summary>
+    public bool Hidden { get; init; }
+
+    /// <summary>사용자가 만든 묶음(인물처럼 '치과 상황' 장면에 붙는다).</summary>
+    public bool IsCustom { get; init; }
+}
 
 /// <summary>
 /// 프롬프트 팩: 칸 구성 · 선택지 목록 · 팔레트 · 화풍 · 규칙을 한 JSON 에 담는다(Packs/dental.json).
@@ -90,20 +103,20 @@ public sealed class PromptPack
     /// <summary>
     /// userPath 에 파일이 있으면 그걸 읽고, 없거나 잘못됐으면 기본 팩을 쓴다. 잘못됐을 때는 error 에 까닭을 남긴다.
     /// </summary>
-    public static PromptPack Load(string? userPath, out string? error) => Load(userPath, null, out error);
+    public static PromptPack Load(string? userPath, out string? error) => Load(userPath, null, null, out error);
 
     /// <summary>
     /// 팩을 읽고, listOverrides(목록 이름 → 선택지 배열, 앱의 '목록 편집'이 저장한 것)가 있으면 그 목록만 바꿔 끼운다.
     /// 덮어쓴 목록만 따로 두므로, 고치지 않은 목록은 앱이 업데이트되면 새 기본값을 따라간다.
     /// </summary>
-    public static PromptPack Load(string? userPath, JsonObject? listOverrides, out string? error)
+    public static PromptPack Load(string? userPath, JsonObject? listOverrides, PackLayout? layout, out string? error)
     {
         error = null;
         if (!string.IsNullOrEmpty(userPath) && File.Exists(userPath))
         {
             try
             {
-                return Parse(File.ReadAllText(userPath), listOverrides);
+                return Parse(File.ReadAllText(userPath), listOverrides, layout);
             }
             catch (Exception ex) when (IsPackError(ex))
             {
@@ -112,11 +125,11 @@ public sealed class PromptPack
         }
         try
         {
-            return Parse(EmbeddedJson(), listOverrides);
+            return Parse(EmbeddedJson(), listOverrides, layout);
         }
-        catch (Exception ex) when (listOverrides is not null && IsPackError(ex))
+        catch (Exception ex) when ((listOverrides is not null || layout is not null) && IsPackError(ex))
         {
-            error = $"편집한 목록을 읽지 못해 기본 목록을 씁니다: {ex.Message}";
+            error = $"편집한 목록 · 칸 구성을 읽지 못해 기본값을 씁니다: {ex.Message}";
             return Parse(EmbeddedJson());
         }
     }
@@ -124,7 +137,7 @@ public sealed class PromptPack
     public static bool IsPackError(Exception ex) =>
         ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException or ArgumentException;
 
-    public static PromptPack Parse(string json, JsonObject? listOverrides = null)
+    public static PromptPack Parse(string json, JsonObject? listOverrides = null, PackLayout? layout = null)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
         {
@@ -132,8 +145,14 @@ public sealed class PromptPack
             AllowTrailingCommas = true,
         })?.AsObject() ?? throw new FormatException("팩이 비어 있습니다.");
 
+        // 사용자 칸의 목록은 처음엔 '지정 안 함' 하나다(목록 편집에서 채운다).
+        if (root["lists"] is not JsonObject packLists)
+            root["lists"] = packLists = [];
+        foreach (var custom in layout?.CustomSlots ?? [])
+            packLists[custom.ListId] = new JsonArray("none");
+
         // 편집한 목록은 팩에 있는 이름일 때만 바꿔 끼운다(팩에서 없어진 목록은 무시).
-        if (listOverrides is not null && root["lists"] is JsonObject packLists)
+        if (listOverrides is not null)
             foreach (var (name, items) in listOverrides)
                 if (packLists.ContainsKey(name) && items is JsonArray)
                     packLists[name] = items.DeepClone();
@@ -169,6 +188,8 @@ public sealed class PromptPack
             }).ToList();
             return new SlotGroup(Str(g, "id"), groupTitle, subject, slots);
         }).ToList();
+        if (layout is not null)
+            groups = ApplyLayout(groups, layout, ListRef);
 
         var sets = Obj(root, "slotSets").ToDictionary(p => p.Key, p => Strings(p.Value));
         var hides = Obj(root, "situationHides")
@@ -197,6 +218,36 @@ public sealed class PromptPack
                 .Select(n => new AspectRatio(Str(n, "name"), OptStr(n, "text") ?? ""))
                 .ToList(),
         };
+    }
+
+    /// <summary>
+    /// 칸 구성 편집 결과를 얹는다: 숨긴 묶음 · 칸 표시, 사용자 묶음을 끝에 더하고, 사용자 칸을 그 묶음 끝에 더한다.
+    /// 없는 묶음에 든 사용자 칸은 버린다.
+    /// </summary>
+    private static List<SlotGroup> ApplyLayout(List<SlotGroup> groups, PackLayout layout, Func<string, IReadOnlyList<PromptOption>> listRef)
+    {
+        var hiddenGroups = layout.HiddenGroups.ToHashSet();
+        var hiddenSlots = layout.HiddenSlots.ToHashSet();
+        var all = groups
+            .Concat(layout.CustomGroups
+                .Where(c => !string.IsNullOrWhiteSpace(c.Id) && groups.All(g => g.Id != c.Id))
+                .Select(c => new SlotGroup(c.Id, string.IsNullOrWhiteSpace(c.Title) ? "새 묶음" : c.Title, c.Subject.Trim(), []) { IsCustom = true }))
+            .ToList();
+
+        return all.Select(g =>
+        {
+            var slots = g.Slots
+                .Concat(layout.CustomSlots
+                    .Where(c => c.Group == g.Id && !string.IsNullOrWhiteSpace(c.Id))
+                    .Select(c => new SlotDefinition(c.Id, string.IsNullOrWhiteSpace(c.Title) ? "새 칸" : c.Title, g.Title, g.Subject, listRef(c.ListId))
+                    {
+                        ListId = c.ListId,
+                        IsCustom = true,
+                    }))
+                .Select(d => hiddenSlots.Contains(d.Id) ? d with { Hidden = true } : d)
+                .ToList();
+            return g with { Slots = slots, Hidden = hiddenGroups.Contains(g.Id) };
+        }).ToList();
     }
 
     private static List<PromptOption> ParseList(string name, JsonArray items, IReadOnlyDictionary<string, PaletteColor> palette)

@@ -14,12 +14,16 @@ public partial class ListEditorWindow
 {
     private readonly List<EditableList> _lists = [];
     private readonly Action _onSaved;
+    private readonly SuggestionWindow.AskFunc? _ask;
     private EditableOption? _current;
 
-    public ListEditorWindow(PromptPack pack, string? initialListId, Action onSaved)
+    /// <param name="ask">AI 에게 글로 묻는 함수. null 이면 'AI 추천' 버튼을 숨긴다.</param>
+    public ListEditorWindow(PromptPack pack, string? initialListId, Action onSaved, SuggestionWindow.AskFunc? ask = null)
     {
         InitializeComponent();
         _onSaved = onSaved;
+        _ask = ask;
+        SuggestButton.Visibility = ask is null ? Visibility.Collapsed : Visibility.Visible;
 
         // 칸 순서대로 목록을 모은다. 여러 칸이 같은 목록을 쓰면(마스크 · 남성 헤어) 한 줄에 이름을 이어 붙인다.
         var overridden = PromptLibrary.OverriddenLists();
@@ -161,6 +165,25 @@ public partial class ListEditorWindow
         list.Items.Insert(at, item);
         Items.SelectedItem = item;
         Items.ScrollIntoView(item);
+    }
+
+    /// <summary>AI 추천 창을 띄우고, 고른 추천을 새 키로 목록 끝에 더한다(저장은 따로).</summary>
+    private void OnSuggestClick(object sender, RoutedEventArgs e)
+    {
+        if (_ask is null || SelectedList is not { } list)
+            return;
+        var window = new SuggestionWindow(_ask, list.Label, list.Subject, list.Current, list.HasColors) { Owner = this };
+        if (window.ShowDialog() != true || window.Picked.Count == 0)
+            return;
+        EditableOption? last = null;
+        foreach (var option in window.Picked)
+        {
+            last = new EditableOption(list.NewKey()) { Name = option.Name, Text = option.Text, Hex = option.Hex ?? "" };
+            list.Items.Add(last);
+        }
+        Items.SelectedItem = last;
+        Items.ScrollIntoView(last);
+        Message.Text = $"추천 {window.Picked.Count}개를 더했습니다. 확인하고 저장하세요.";
     }
 
     private void OnRemoveClick(object sender, RoutedEventArgs e)

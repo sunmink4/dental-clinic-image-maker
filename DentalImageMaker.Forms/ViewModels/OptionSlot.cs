@@ -18,8 +18,8 @@ public partial class OptionSlot : ObservableObject
         _isVisible = !definition.VideoOnly;
     }
 
-    /// <summary>팩(Packs/*.json)에 적힌 이 칸의 정의. 목록을 편집하면 새 정의로 바뀐다(ReplaceDefinition).</summary>
-    public SlotDefinition Definition { get; private set; }
+    /// <summary>팩(Packs/*.json)에 적힌 이 칸의 정의. 목록 · 칸 구성을 편집하면 칸을 새로 만든다.</summary>
+    public SlotDefinition Definition { get; }
 
     /// <summary>설정 파일에 고른 값을 저장할 때 쓰는 이름(예: "dentist.hair").</summary>
     public string Id => Definition.Id;
@@ -64,15 +64,6 @@ public partial class OptionSlot : ObservableObject
         Options = options;
         if (!options.Contains(Selected))
             Selected = options.FirstOrDefault(o => o.Key == Selected.Key) ?? options[0];
-    }
-
-    /// <summary>목록을 편집해 팩을 다시 읽은 뒤 새 정의로 바꾼다. 변형 목록은 호출한 쪽이 다시 맞춘다.</summary>
-    public void ReplaceDefinition(SlotDefinition definition)
-    {
-        Definition = definition;
-        SwapOptions(definition.Options);
-        OnPropertyChanged(nameof(PromptText));
-        RefreshThumbnail();
     }
 
     /// <summary>저장된 키로 고른 값을 되살린다. 없는 키면 그대로 둔다.</summary>

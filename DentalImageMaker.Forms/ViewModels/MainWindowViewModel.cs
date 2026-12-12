@@ -36,11 +36,7 @@ public partial class MainWindowViewModel : ObservableObject
         _includeHygienist = settings.IncludeHygienist;
         _includePatient = settings.IncludePatient;
         _isMouthMode = settings.MouthMode;
-        foreach (var id in VariantDrivers)
-            SlotById(id).SelectByKey(settings.SlotSelections.GetValueOrDefault(id));
-        SyncVariants();
-        foreach (var slot in CharacterSlots)
-            slot.SelectByKey(settings.SlotSelections.GetValueOrDefault(slot.Id));
+        InitSlots();
 
         foreach (var tooth in AllTeeth)
         {
@@ -49,21 +45,6 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         ApplySituation();
-        foreach (var slot in AllSlots)
-            slot.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName != nameof(OptionSlot.Selected))
-                    return;
-                if (slot == Situation)
-                    ApplySituation();
-                if (VariantDrivers.Contains(slot.Id))
-                    SyncVariants();
-                if (CharacterSlots.Contains(slot))
-                    SaveCharacter();
-                if (slot == PatientGender)
-                    OnPropertyChanged(nameof(ReferenceLabel));
-                OnPropertyChanged(nameof(FinalPrompt));
-            };
 
         _selectedStyle = Styles.FirstOrDefault(s => s.Name == settings.StyleName) ?? Styles[0];
         _selectedAspect = AspectRatios[0];
@@ -122,6 +103,75 @@ public partial class MainWindowViewModel : ObservableObject
 
     private Dictionary<string, IReadOnlyList<OptionSlot>> Groups => _groups ??=
         Pack.Groups.ToDictionary(g => g.Id, g => (IReadOnlyList<OptionSlot>)g.Slots.Select(d => new OptionSlot(d)).ToList());
+
+    /// <summary>
+    /// 칸을 만들고 저장해 둔 선택을 되살린 뒤 변경을 듣는다(헤어처럼 다른 칸에 따라 바뀌는 목록은 그 칸을 먼저 고른 뒤 맞춘다).
+    /// 칸 구성을 바꾸면 RebuildSlots 가 이걸 다시 부른다.
+    /// </summary>
+    private void InitSlots()
+    {
+        foreach (var id in VariantDrivers)
+            SlotById(id).SelectByKey(_settings.SlotSelections.GetValueOrDefault(id));
+        SyncVariants();
+        foreach (var slot in CharacterSlots)
+            slot.SelectByKey(_settings.SlotSelections.GetValueOrDefault(slot.Id));
+        foreach (var slot in AllSlots)
+            slot.PropertyChanged += OnSlotChanged;
+    }
+
+    private void OnSlotChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(OptionSlot.Selected) || sender is not OptionSlot slot)
+            return;
+        if (slot == Situation)
+            ApplySituation();
+        if (VariantDrivers.Contains(slot.Id))
+            SyncVariants();
+        if (CharacterSlots.Contains(slot))
+            SaveCharacter();
+        if (slot == PatientGender)
+            OnPropertyChanged(nameof(ReferenceLabel));
+        OnPropertyChanged(nameof(FinalPrompt));
+    }
+
+    /// <summary>팩을 다시 읽은 뒤(목록 · 칸 구성 편집) 칸을 새로 만든다. 고른 값은 settings.json 의 키로 이어진다.</summary>
+    private void RebuildSlots()
+    {
+        foreach (var slot in AllSlots)
+            slot.PropertyChanged -= OnSlotChanged;
+        _groups = null;
+        _slotById = null;
+        _variantDrivers = null;
+        _customGroups = null;
+        InitSlots();
+        ApplySituation();
+        OnPropertyChanged(string.Empty); // 칸 목록 · 묶음 표시를 모두 다시 읽게 한다.
+    }
+
+    /// <summary>
+    /// 칸 구성 편집에서 사용자가 만든 묶음(보호자 등). 치과 상황 장면에서 인물 묶음 아래에 붙고,
+    /// '프롬프트에 넣기'가 켜져 있으면 칸 문장이 환자 문장 뒤에 붙는다.
+    /// </summary>
+    public IReadOnlyList<CustomGroupView> CustomGroups => _customGroups ??= Pack.Groups
+        .Where(g => g.IsCustom && !g.Hidden)
+        .Select(g => new CustomGroupView(g, Groups[g.Id], _settings.IncludeGroups.GetValueOrDefault(g.Id, true),
+            PickOptionCommand, ResetGroup, () =>
+            {
+                SaveCharacter();
+                OnPropertyChanged(nameof(FinalPrompt));
+            }))
+        .ToList();
+    private IReadOnlyList<CustomGroupView>? _customGroups;
+
+    // 칸 구성 편집에서 숨긴 기본 묶음은 머리글째 숨긴다(칸도 숨겨져 프롬프트에서 빠진다).
+    public bool ShowDentistGroup => !Pack.Group("dentist").Hidden;
+    public bool ShowHygienistGroup => !Pack.Group("hygienist").Hidden;
+    public bool ShowPatientGroup => !Pack.Group("patient").Hidden;
+    public bool ShowCameraGroup => !Pack.Group("camera").Hidden;
+
+    /// <summary>칸 구성 편집에서 숨긴 칸이거나 숨긴 묶음의 칸인지.</summary>
+    private bool IsLayoutHidden(OptionSlot slot) =>
+        slot.Definition.Hidden || Pack.Groups.Any(g => g.Hidden && g.Slots.Any(d => d.Id == slot.Id));
 
     private OptionSlot SlotById(string id) =>
         (_slotById ??= Groups.Values.SelectMany(g => g).ToDictionary(s => s.Id)).TryGetValue(id, out var slot)
@@ -208,7 +258,11 @@ public partial class MainWindowViewModel : ObservableObject
             slot.IsVisible = IsMouthMode;
         foreach (var slot in CameraSlots.Where(s => !s.VideoOnly))
             slot.IsVisible = !(IsMouthMode && MouthModeHiddenCamera.Contains(slot.Id));
-        ShowToothChart = !hidden.Contains(PromptLibrary.ToothChartId);
+        foreach (var slot in CustomGroups.SelectMany(g => g.Slots))
+            slot.IsVisible = !IsMouthMode;
+        foreach (var slot in AllSlots.Where(IsLayoutHidden))
+            slot.IsVisible = false;
+        ShowToothChart = ShowPatientGroup && !hidden.Contains(PromptLibrary.ToothChartId);
         OnPropertyChanged(nameof(ShowTreatmentSection));
         OnPropertyChanged(nameof(FinalPrompt));
     }
@@ -220,7 +274,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>settings.json 에 저장하는 칸(인물·진료). 카메라 구도는 매번 고른다.</summary>
     private IEnumerable<OptionSlot> CharacterSlots =>
-        SituationSlots.Concat(DentistSlots).Concat(HygienistSlots).Concat(PatientSlots).Concat(TreatmentSlots).Concat(MouthSlots);
+        SituationSlots.Concat(DentistSlots).Concat(HygienistSlots).Concat(PatientSlots).Concat(TreatmentSlots).Concat(MouthSlots)
+            .Concat(CustomGroups.SelectMany(g => g.Slots));
 
     private IEnumerable<OptionSlot> AllSlots => CameraSlots.Concat(CharacterSlots);
 
@@ -350,6 +405,8 @@ public partial class MainWindowViewModel : ObservableObject
         _settings.IncludeHygienist = IncludeHygienist;
         _settings.IncludePatient = IncludePatient;
         _settings.MouthMode = IsMouthMode;
+        foreach (var group in CustomGroups)
+            _settings.IncludeGroups[group.Id] = group.IsIncluded;
         foreach (var slot in CharacterSlots)
             _settings.SlotSelections[slot.Id] = slot.Selected.Key;
         _settings.Save();
@@ -388,23 +445,42 @@ public partial class MainWindowViewModel : ObservableObject
         var listId = slot is null
             ? null
             : slot.Definition.Variants.FirstOrDefault(v => ReferenceEquals(v.Options, slot.Options))?.ListId ?? slot.Definition.ListId;
-        var window = new ListEditorWindow(Pack, listId, ReloadPack) { Owner = System.Windows.Application.Current.MainWindow };
+        var window = new ListEditorWindow(Pack, listId, ReloadPack, AskGeminiAsync) { Owner = System.Windows.Application.Current.MainWindow };
         window.ShowDialog();
+    }
+
+    /// <summary>칸 구성 편집 창을 연다: 묶음 · 칸 보이기/숨기기, 새 묶음 · 칸 만들기. 저장하면 칸을 새로 만든다.</summary>
+    [RelayCommand]
+    private void EditLayout()
+    {
+        var window = new LayoutEditorWindow(ReloadPack, AskGeminiAsync) { Owner = System.Windows.Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
+    /// <summary>
+    /// 선택지 추천용: Gemini 새 채팅에 글로 묻는다. 브라우저는 화면에 붙어 있어야 돌아가므로 Gemini 화면을 먼저 보여 준다.
+    /// 대기열이 도는 중이면 같은 화면을 쓰므로 묻지 않는다.
+    /// </summary>
+    private async Task<GenerationResult> AskGeminiAsync(string prompt, IProgress<string> progress, CancellationToken ct)
+    {
+        if (IsBusy)
+            return GenerationResult.Fail("생성 대기열이 도는 중입니다. 끝난 뒤 다시 눌러 주세요.");
+        ProviderShown?.Invoke(AiProvider.Gemini);
+        var result = await _generation.AskTextAsync(AiProvider.Gemini, prompt, progress, ct);
+        if (Provider != AiProvider.Gemini)
+            ProviderShown?.Invoke(Provider);
+        return result;
     }
 
     /// <summary>팩을 다시 읽어 모든 칸의 선택지를 새 목록으로 바꾼다. 고른 값은 키로 이어진다.</summary>
     private void ReloadPack()
     {
+        SaveCharacter();
         PromptLibrary.Reload();
         ColorSwatch.ClearCache();
-        var definitions = Pack.Groups.SelectMany(g => g.Slots).ToDictionary(d => d.Id);
-        foreach (var slot in AllSlots)
-            if (definitions.TryGetValue(slot.Id, out var definition))
-                slot.ReplaceDefinition(definition);
-        SyncVariants();
+        RebuildSlots();
         SaveCharacter();
-        OnPropertyChanged(nameof(FinalPrompt));
-        Status = PromptLibrary.LoadError ?? "선택지 목록을 저장해 바로 반영했습니다.";
+        Status = PromptLibrary.LoadError ?? "저장해 바로 반영했습니다.";
     }
 
     /// <summary>예제 그림이 없는 카메라 구도 선택지에 방금 받은 첫 그림을 예제로 넣는다.</summary>
@@ -435,7 +511,7 @@ public partial class MainWindowViewModel : ObservableObject
         // 입안 범위는 상황 바로 뒤에 둔다: 화면에 어디까지 들어오는지가 가장 먼저 정해져야 한다.
         foreach (var slot in SituationSlots.Concat(MouthSlots).Concat(TreatmentSlots).Where(s => s.IsVisible))
             yield return slot.PromptText;
-        if (IncludePatient)
+        if (IncludePatient && ShowPatientGroup)
         {
             if (ShowToothChart)
                 yield return ToothChartSentence();
@@ -461,6 +537,10 @@ public partial class MainWindowViewModel : ObservableObject
             if (IncludePatient)
                 foreach (var text in SlotSentences(PatientSlots, facesHidden: false))
                     yield return text;
+            // 사용자 묶음(보호자 등)은 인물 뒤에 붙는다. 칸은 치과 상황 장면에서만 보인다.
+            foreach (var group in CustomGroups.Where(g => g.IsIncluded))
+                foreach (var text in SlotSentences(group.Slots, facesHidden: false))
+                    yield return text;
         }
 
         // 영상 전용 칸은 영상일 때만, 샷 크기는 입안 범위를 안 골랐을 때만 보인다.
@@ -484,7 +564,7 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnIsVideoKindChanged(bool value)
     {
         foreach (var slot in CameraSlots.Where(s => s.VideoOnly))
-            slot.IsVisible = value;
+            slot.IsVisible = value && !IsLayoutHidden(slot);
     }
 
     /// <summary>켜면 지금 열린 채팅에 이어서 보낸다(머리말·화풍 없이 수정 요청만).</summary>
@@ -813,7 +893,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>'첨부 이미지의 환자'를 골랐는데 첨부가 없으면 보내지 않는다(이어서 보내기는 이전 그림을 쓰므로 허용).</summary>
     private bool CheckPatientReference()
     {
-        if (IncludePatient && !ContinueChat && References.Count == 0
+        if (IncludePatient && PatientGender.IsVisible && !ContinueChat && References.Count == 0
             && PatientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey)
         {
             Status = "환자를 '첨부 이미지의 환자'로 골랐습니다. 참고 이미지에 환자 사진을 첨부해 주세요.";

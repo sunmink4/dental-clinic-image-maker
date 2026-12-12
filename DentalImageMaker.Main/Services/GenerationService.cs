@@ -5,6 +5,9 @@ namespace DentalImageMaker.Main.Services;
 public interface IGenerationService
 {
     Task<GenerationResult> GenerateAsync(AiProvider provider, GenerationRequest request, IProgress<string> progress, CancellationToken ct);
+
+    /// <summary>글로 묻고 글로 답을 받는다. 성공하면 답이 Message 에 있다.</summary>
+    Task<GenerationResult> AskTextAsync(AiProvider provider, string prompt, IProgress<string> progress, CancellationToken ct);
 }
 
 /// <summary>
@@ -15,13 +18,19 @@ public sealed class GenerationService(IBrowserSessionService browser) : IGenerat
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public async Task<GenerationResult> GenerateAsync(AiProvider provider, GenerationRequest request, IProgress<string> progress, CancellationToken ct)
+    public Task<GenerationResult> GenerateAsync(AiProvider provider, GenerationRequest request, IProgress<string> progress, CancellationToken ct)
+        => RunAsync(provider, (automation, page) => automation.GenerateAsync(page, request, progress, ct), ct);
+
+    public Task<GenerationResult> AskTextAsync(AiProvider provider, string prompt, IProgress<string> progress, CancellationToken ct)
+        => RunAsync(provider, (automation, page) => automation.AskTextAsync(page, prompt, progress, ct), ct);
+
+    private async Task<GenerationResult> RunAsync(AiProvider provider, Func<WebChatAutomation, PageDriver, Task<GenerationResult>> work, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
         {
             var page = await browser.GetDriverAsync(provider);
-            return await browser.GetAutomation(provider).GenerateAsync(page, request, progress, ct);
+            return await work(browser.GetAutomation(provider), page);
         }
         catch (OperationCanceledException)
         {

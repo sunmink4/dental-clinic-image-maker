@@ -31,6 +31,9 @@ public sealed class AppSettings
     /// <summary>프롬프트에 환자 설정을 넣을지. 칸마다 기본이 '지정 안 함'이라 켜 둬도 고른 것만 붙는다.</summary>
     public bool IncludePatient { get; set; } = true;
 
+    /// <summary>사용자가 만든 묶음(칸 구성 편집)을 프롬프트에 넣을지(묶음 Id → 켬). 없으면 켠다.</summary>
+    public Dictionary<string, bool> IncludeGroups { get; set; } = [];
+
     /// <summary>만들 장면: false = 치과 상황(진료실 장면), true = 환자 입안(입안 클로즈업).</summary>
     public bool MouthMode { get; set; }
 

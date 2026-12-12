@@ -62,36 +62,8 @@ public sealed class WebChatAutomation(AiProvider provider, SiteProfile site)
 
         // 3. 프롬프트 입력·전송
         progress.Report("프롬프트 보내는 중");
-        if (!await page.TypeIntoAsync(Site.PromptBox, request.Prompt))
-            return GenerationResult.Fail("프롬프트 입력칸에 글자를 넣지 못했습니다.");
-        await Task.Delay(500, ct);
-
-        var canSend = await page.WaitUntilAsync(() => page.ExistsAsync(Site.SendButton), TimeSpan.FromSeconds(30), ct);
-        if (canSend)
-            await page.ClickAsync(Site.SendButton);
-
-        // 정말 보내졌는지 확인한다(입력칸이 비거나 생성이 시작됨). 사이트 화면이 바뀌어 버튼을 못 눌렀으면
-        // 폼 제출 → Enter 순으로 다시 시도한다.
-        if (!await WaitSentAsync(page, responsesBefore, ct))
-        {
-            progress.Report("전송 버튼이 안 눌려 다른 방법으로 보내는 중");
-            await page.EvalBoolAsync($$"""
-                (() => {
-                  for (const s of {{PageDriver.Js(Site.PromptBox)}}) {
-                    const form = document.querySelector(s)?.closest('form');
-                    if (form) { form.requestSubmit(); return true; }
-                  }
-                  return false;
-                })()
-                """);
-            if (!await WaitSentAsync(page, responsesBefore, ct))
-            {
-                await page.TypeIntoAsync(Site.PromptBox, ""); // 포커스만 다시 준다
-                await page.PressKeyAsync("Enter", 13);
-                if (!await WaitSentAsync(page, responsesBefore, ct))
-                    return GenerationResult.Fail("프롬프트는 넣었지만 전송하지 못했습니다(sites.json 의 SendButton 확인).");
-            }
-        }
+        if (await SendPromptAsync(page, request.Prompt, responsesBefore, progress, ct) is { } sendError)
+            return GenerationResult.Fail(sendError);
 
         // 4. 결과 기다리기
         progress.Report(request.Kind == GenerationKind.Video ? "영상 만드는 중 (몇 분 걸림)" : "그림 만드는 중");
@@ -192,6 +164,101 @@ public sealed class WebChatAutomation(AiProvider provider, SiteProfile site)
         return files.Count > 0
             ? GenerationResult.Ok([.. files])
             : GenerationResult.Fail("결과는 나왔지만 파일을 받지 못했습니다. 브라우저에서 직접 저장하세요.");
+    }
+
+    /// <summary>
+    /// 새 채팅에 글로 묻고 답을 글로 받는다(선택지 추천 등). 성공하면 Message 에 답 전체가 담긴다.
+    /// 답 안에 코드 블록이 있으면 그 내용만 돌려준다(JSON 을 받기 쉽게).
+    /// </summary>
+    public async Task<GenerationResult> AskTextAsync(PageDriver page, string prompt, IProgress<string> progress, CancellationToken ct)
+    {
+        progress.Report("새 채팅 여는 중");
+        await page.NavigateAsync(Site.HomeUrl, ct);
+        if (!await page.WaitUntilAsync(() => page.ExistsAsync(Site.PromptBox), TimeSpan.FromSeconds(30), ct))
+            return GenerationResult.Fail("프롬프트 입력칸을 찾지 못했습니다. 메인 화면 오른쪽 브라우저에서 로그인했는지 확인하세요.");
+        await Task.Delay(1500, ct);
+
+        var responsesBefore = await page.CountAsync(Site.ResponseContainer);
+        progress.Report("질문 보내는 중");
+        if (await SendPromptAsync(page, prompt, responsesBefore, progress, ct) is { } sendError)
+            return GenerationResult.Fail(sendError);
+
+        progress.Report("답 기다리는 중");
+        var deadline = DateTime.UtcNow + TimeSpan.FromMinutes(3);
+        var last = "";
+        var stable = 0;
+        while (DateTime.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Delay(1000, ct);
+            string text;
+            try
+            {
+                if (await page.CountAsync(Site.ResponseContainer) <= responsesBefore || await page.ExistsAsync(Site.BusyIndicator))
+                {
+                    stable = 0;
+                    continue;
+                }
+                text = await page.EvalStringAsync($$"""
+                    (() => {
+                      const responses = {{PageDriver.Js(Site.ResponseContainer)}}.flatMap(s => [...document.querySelectorAll(s)]);
+                      const last = responses[responses.length - 1];
+                      if (!last) return '';
+                      const codes = [...last.querySelectorAll('pre code, code')].map(c => c.innerText.trim()).filter(t => t.length > 20);
+                      return codes.length ? codes.join('\n') : last.innerText.trim();
+                    })()
+                    """);
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+
+            // 생성 중 표시가 사라진 뒤에도 글이 두 번 연속 같으면 끝난 것으로 본다.
+            stable = text.Length > 0 && text == last ? stable + 1 : 0;
+            last = text;
+            if (stable >= 2)
+                return new GenerationResult { Success = true, Message = text };
+        }
+        return last.Length > 0
+            ? new GenerationResult { Success = true, Message = last }
+            : GenerationResult.Fail("시간 초과: 답을 받지 못했습니다.");
+    }
+
+    /// <summary>입력칸에 글을 넣고 보낸다. 성공하면 null, 실패하면 이유.</summary>
+    private async Task<string?> SendPromptAsync(PageDriver page, string prompt, int responsesBefore, IProgress<string> progress, CancellationToken ct)
+    {
+        if (!await page.TypeIntoAsync(Site.PromptBox, prompt))
+            return "프롬프트 입력칸에 글자를 넣지 못했습니다.";
+        await Task.Delay(500, ct);
+
+        var canSend = await page.WaitUntilAsync(() => page.ExistsAsync(Site.SendButton), TimeSpan.FromSeconds(30), ct);
+        if (canSend)
+            await page.ClickAsync(Site.SendButton);
+
+        // 정말 보내졌는지 확인한다(입력칸이 비거나 생성이 시작됨). 사이트 화면이 바뀌어 버튼을 못 눌렀으면
+        // 폼 제출 → Enter 순으로 다시 시도한다.
+        if (!await WaitSentAsync(page, responsesBefore, ct))
+        {
+            progress.Report("전송 버튼이 안 눌려 다른 방법으로 보내는 중");
+            await page.EvalBoolAsync($$"""
+                (() => {
+                  for (const s of {{PageDriver.Js(Site.PromptBox)}}) {
+                    const form = document.querySelector(s)?.closest('form');
+                    if (form) { form.requestSubmit(); return true; }
+                  }
+                  return false;
+                })()
+                """);
+            if (!await WaitSentAsync(page, responsesBefore, ct))
+            {
+                await page.TypeIntoAsync(Site.PromptBox, ""); // 포커스만 다시 준다
+                await page.PressKeyAsync("Enter", 13);
+                if (!await WaitSentAsync(page, responsesBefore, ct))
+                    return "프롬프트는 넣었지만 전송하지 못했습니다(sites.json 의 SendButton 확인).";
+            }
+        }
+        return null;
     }
 
     /// <summary>전송됐으면 true: 입력칸이 비었거나, 생성 중 표시가 떴거나, 답변 칸이 늘었다.</summary>
