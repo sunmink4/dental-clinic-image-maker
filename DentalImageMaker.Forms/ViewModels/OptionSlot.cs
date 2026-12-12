@@ -18,8 +18,8 @@ public partial class OptionSlot : ObservableObject
         _isVisible = !definition.VideoOnly;
     }
 
-    /// <summary>팩(Packs/*.json)에 적힌 이 칸의 정의.</summary>
-    public SlotDefinition Definition { get; }
+    /// <summary>팩(Packs/*.json)에 적힌 이 칸의 정의. 목록을 편집하면 새 정의로 바뀐다(ReplaceDefinition).</summary>
+    public SlotDefinition Definition { get; private set; }
 
     /// <summary>설정 파일에 고른 값을 저장할 때 쓰는 이름(예: "dentist.hair").</summary>
     public string Id => Definition.Id;
@@ -53,14 +53,26 @@ public partial class OptionSlot : ObservableObject
     /// <summary>프롬프트에 붙일 문장. {who} 를 주어로 바꾼다.</summary>
     public string PromptText => Selected.Text.Replace("{who}", Subject);
 
-    /// <summary>목록을 바꾸고, 지금 고른 값이 새 목록에 없으면 첫 항목(기본값)으로 돌린다.</summary>
+    /// <summary>
+    /// 목록을 바꾼다. 지금 고른 값은 같은 키의 새 선택지로 옮기고(편집으로 문장이 바뀌었어도 이어진다),
+    /// 새 목록에 그 키가 없으면 첫 항목(기본값)으로 돌린다.
+    /// </summary>
     public void SwapOptions(IReadOnlyList<PromptOption> options)
     {
         if (ReferenceEquals(Options, options))
             return;
         Options = options;
         if (!options.Contains(Selected))
-            Selected = options[0];
+            Selected = options.FirstOrDefault(o => o.Key == Selected.Key) ?? options[0];
+    }
+
+    /// <summary>목록을 편집해 팩을 다시 읽은 뒤 새 정의로 바꾼다. 변형 목록은 호출한 쪽이 다시 맞춘다.</summary>
+    public void ReplaceDefinition(SlotDefinition definition)
+    {
+        Definition = definition;
+        SwapOptions(definition.Options);
+        OnPropertyChanged(nameof(PromptText));
+        RefreshThumbnail();
     }
 
     /// <summary>저장된 키로 고른 값을 되살린다. 없는 키면 그대로 둔다.</summary>

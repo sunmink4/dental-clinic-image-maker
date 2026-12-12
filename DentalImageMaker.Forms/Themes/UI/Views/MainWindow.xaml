@@ -994,6 +994,15 @@
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         ToolTip="사이트 화면이 바뀌어 자동 조작이 안 될 때 sites.json 을 고친다" />
                                     <Button
+                                        Width="110"
+                                        Height="28"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding EditListsCommand}"
+                                        Content="선택지 목록 편집"
+                                        FontSize="12"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        ToolTip="헤어 · 가운 색상 · 시점 같은 칸의 선택지를 더하고 빼거나 고친다. 저장하면 바로 반영된다" />
+                                    <Button
                                         Width="100"
                                         Height="28"
                                         Margin="6,0,0,0"

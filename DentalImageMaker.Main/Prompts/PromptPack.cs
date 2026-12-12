@@ -13,8 +13,8 @@ public sealed record SlotCondition(string Slot, string? Key, string? KeyPrefix)
         : KeyPrefix is not null && selectedKey.StartsWith(KeyPrefix, StringComparison.Ordinal);
 }
 
-/// <summary>다른 칸의 값에 따라 바뀌는 선택지 목록(예: 남성을 고르면 남성 헤어).</summary>
-public sealed record SlotVariant(SlotCondition When, IReadOnlyList<PromptOption> Options);
+/// <summary>다른 칸의 값에 따라 바뀌는 선택지 목록(예: 남성을 고르면 남성 헤어). ListId 는 팩의 lists 이름, Label 은 편집 창에 보일 이름.</summary>
+public sealed record SlotVariant(SlotCondition When, string ListId, IReadOnlyList<PromptOption> Options, string Label);
 
 /// <summary>
 /// 칸 하나의 정의. Subject 는 문장 속 {who} 를 바꿀 주어, Group 은 선택 창 제목 앞에 붙는 묶음 이름.
@@ -23,6 +23,12 @@ public sealed record SlotVariant(SlotCondition When, IReadOnlyList<PromptOption>
 /// </summary>
 public sealed record SlotDefinition(string Id, string Title, string Group, string Subject, IReadOnlyList<PromptOption> Options)
 {
+    /// <summary>기본 목록의 팩 lists 이름.</summary>
+    public string ListId { get; init; } = "";
+
+    /// <summary>변형 목록이 있을 때 기본 목록을 부를 이름(예: "여성"). 편집 창에만 쓴다.</summary>
+    public string OptionsLabel { get; init; } = "";
+
     public bool VideoOnly { get; init; }
     public bool KeepWhenFacesHidden { get; init; }
     public SlotCondition? OmitWhen { get; init; }
@@ -39,7 +45,7 @@ public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnl
 /// 코드는 팩을 읽어 칸을 만들 뿐이라, 선택지를 더하거나 문장을 고치는 일은 JSON 만 고치면 된다.
 /// 목록 항목은 다섯 꼴이다:
 ///   "none"                                     → 지정 안 함
-///   {"key","name","text"}                      → 선택지 하나
+///   {"key","name","text","hex"?}               → 선택지 하나(hex 가 있으면 색 견본)
 ///   {"colors": {keyPrefix, text, name?, choices}} → 팔레트 색마다 하나(ColorPalette)
 ///   {"clock": N, "label"}                      → 치과 시계 N시 입안 방향(AngleOptions)
 ///   {"headTurn": "straight"|"right"|"left", "degrees": [..]} → 고개 돌림(AngleOptions)
@@ -84,30 +90,53 @@ public sealed class PromptPack
     /// <summary>
     /// userPath 에 파일이 있으면 그걸 읽고, 없거나 잘못됐으면 기본 팩을 쓴다. 잘못됐을 때는 error 에 까닭을 남긴다.
     /// </summary>
-    public static PromptPack Load(string? userPath, out string? error)
+    public static PromptPack Load(string? userPath, out string? error) => Load(userPath, null, out error);
+
+    /// <summary>
+    /// 팩을 읽고, listOverrides(목록 이름 → 선택지 배열, 앱의 '목록 편집'이 저장한 것)가 있으면 그 목록만 바꿔 끼운다.
+    /// 덮어쓴 목록만 따로 두므로, 고치지 않은 목록은 앱이 업데이트되면 새 기본값을 따라간다.
+    /// </summary>
+    public static PromptPack Load(string? userPath, JsonObject? listOverrides, out string? error)
     {
         error = null;
         if (!string.IsNullOrEmpty(userPath) && File.Exists(userPath))
         {
             try
             {
-                return Parse(File.ReadAllText(userPath));
+                return Parse(File.ReadAllText(userPath), listOverrides);
             }
-            catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException or ArgumentException)
+            catch (Exception ex) when (IsPackError(ex))
             {
                 error = $"{Path.GetFileName(userPath)} 을 읽지 못해 기본 팩을 씁니다: {ex.Message}";
             }
         }
-        return Parse(EmbeddedJson());
+        try
+        {
+            return Parse(EmbeddedJson(), listOverrides);
+        }
+        catch (Exception ex) when (listOverrides is not null && IsPackError(ex))
+        {
+            error = $"편집한 목록을 읽지 못해 기본 목록을 씁니다: {ex.Message}";
+            return Parse(EmbeddedJson());
+        }
     }
 
-    public static PromptPack Parse(string json)
+    public static bool IsPackError(Exception ex) =>
+        ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException or ArgumentException;
+
+    public static PromptPack Parse(string json, JsonObject? listOverrides = null)
     {
         var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
         {
             CommentHandling = JsonCommentHandling.Skip,
             AllowTrailingCommas = true,
         })?.AsObject() ?? throw new FormatException("팩이 비어 있습니다.");
+
+        // 편집한 목록은 팩에 있는 이름일 때만 바꿔 끼운다(팩에서 없어진 목록은 무시).
+        if (listOverrides is not null && root["lists"] is JsonObject packLists)
+            foreach (var (name, items) in listOverrides)
+                if (packLists.ContainsKey(name) && items is JsonArray)
+                    packLists[name] = items.DeepClone();
 
         var palette = Array(root, "palette")
             .Select(n => new PaletteColor(Str(n, "id"), Str(n, "name"), Str(n, "english"), Str(n, "hex")))
@@ -129,11 +158,13 @@ public sealed class PromptPack
                 Str(s, "id"), Str(s, "title"), OptStr(s, "group") ?? groupTitle, OptStr(s, "subject") ?? subject,
                 ListRef(Str(s, "options")))
             {
+                ListId = Str(s, "options"),
+                OptionsLabel = OptStr(s, "optionsLabel") ?? "",
                 VideoOnly = Bool(s, "videoOnly"),
                 KeepWhenFacesHidden = Bool(s, "keepWhenFacesHidden"),
                 OmitWhen = s?["omitWhen"] is { } omit ? Condition(omit) : null,
                 Variants = (s?["variants"]?.AsArray() ?? [])
-                    .Select(v => new SlotVariant(Condition(v?["when"]), ListRef(Str(v, "options"))))
+                    .Select(v => new SlotVariant(Condition(v?["when"]), Str(v, "options"), ListRef(Str(v, "options")), OptStr(v, "label") ?? Str(v, "options")))
                     .ToList(),
             }).ToList();
             return new SlotGroup(Str(g, "id"), groupTitle, subject, slots);
@@ -212,7 +243,7 @@ public sealed class PromptPack
             }
             else
             {
-                options.Add(new(Str(o, "key"), Str(o, "name"), OptStr(o, "text") ?? ""));
+                options.Add(new(Str(o, "key"), Str(o, "name"), OptStr(o, "text") ?? "") { Hex = OptStr(o, "hex") });
             }
         }
         if (options.Count == 0)

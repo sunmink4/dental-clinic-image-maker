@@ -12,6 +12,9 @@ public static class ColorSwatch
 {
     private static readonly Dictionary<string, ImageSource> Cache = new();
 
+    /// <summary>목록을 편집해 색이 바뀌었을 수 있을 때 비운다.</summary>
+    public static void ClearCache() => Cache.Clear();
+
     /// <summary>색 견본 그림. 색이 정해진 선택지가 아니면 null.</summary>
     public static ImageSource? Get(string key)
     {

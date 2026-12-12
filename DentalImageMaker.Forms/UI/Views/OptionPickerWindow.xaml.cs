@@ -14,6 +14,9 @@ public partial class OptionPickerWindow
 
     public PromptOption? Picked { get; private set; }
 
+    /// <summary>'목록 편집'을 눌렀으면 true. 호출한 쪽이 이 칸의 목록 편집 창을 연다.</summary>
+    public bool EditListRequested { get; private set; }
+
     /// <summary>예제를 바꿨으면 true. 호출한 쪽이 썸네일을 새로 읽는다.</summary>
     public bool ExamplesChanged { get; private set; }
 
@@ -46,6 +49,12 @@ public partial class OptionPickerWindow
             return;
         Picked = card.Option;
         DialogResult = true;
+    }
+
+    private void OnEditListClick(object sender, RoutedEventArgs e)
+    {
+        EditListRequested = true;
+        DialogResult = false;
     }
 
     private void OnChangeExampleClick(object sender, RoutedEventArgs e)

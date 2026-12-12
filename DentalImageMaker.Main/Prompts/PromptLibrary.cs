@@ -1,4 +1,6 @@
 using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace DentalImageMaker.Main.Prompts;
 
@@ -42,22 +44,89 @@ public static class PromptLibrary
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "DentalImageMaker", "packs", "dental.json");
 
+    /// <summary>앱의 '목록 편집'으로 고친 목록(목록 이름 → 선택지 배열). 고친 목록만 담긴다.</summary>
+    public static readonly string ListOverridesPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "DentalImageMaker", "packs", "dental.lists.json");
+
     private static PromptPack? _pack;
 
-    /// <summary>사용자 팩을 읽다 실패했을 때의 까닭(기본 팩으로 대신 시작). 없으면 null.</summary>
+    /// <summary>사용자 팩 · 편집한 목록을 읽다 실패했을 때의 까닭(기본으로 대신 시작). 없으면 null.</summary>
     public static string? LoadError { get; private set; }
 
-    /// <summary>지금 쓰는 팩. 처음 부를 때 읽는다.</summary>
+    /// <summary>지금 쓰는 팩(편집한 목록까지 반영). 처음 부를 때 읽는다.</summary>
     public static PromptPack Pack
     {
         get
         {
             if (_pack is null)
             {
-                _pack = PromptPack.Load(UserPackPath, out var error);
-                LoadError = error;
+                _pack = PromptPack.Load(UserPackPath, ReadListOverrides(out var overrideError), out var error);
+                LoadError = overrideError ?? error;
             }
             return _pack;
+        }
+    }
+
+    /// <summary>편집한 목록을 뺀 팩. '기본값으로 되돌리기'가 쓴다.</summary>
+    public static PromptPack BasePack() => PromptPack.Load(UserPackPath, null, out _);
+
+    /// <summary>팩을 다시 읽는다(목록을 편집한 뒤).</summary>
+    public static void Reload()
+    {
+        _pack = null;
+        _swatchHexes = null;
+        _ = Pack;
+    }
+
+    /// <summary>편집한 목록 이름들.</summary>
+    public static IReadOnlySet<string> OverriddenLists() =>
+        (ReadListOverrides(out _) ?? []).Select(p => p.Key).ToHashSet();
+
+    /// <summary>
+    /// 편집한 목록을 저장한다. options 가 null 이면 그 목록의 편집을 지워 기본값으로 돌린다.
+    /// </summary>
+    public static void SaveListOverrides(IReadOnlyDictionary<string, IReadOnlyList<PromptOption>?> changes)
+    {
+        var root = ReadListOverrides(out _) ?? [];
+        foreach (var (name, options) in changes)
+        {
+            if (options is null)
+            {
+                root.Remove(name);
+                continue;
+            }
+            var items = new JsonArray();
+            foreach (var o in options)
+            {
+                var item = new JsonObject { ["key"] = o.Key, ["name"] = o.Name, ["text"] = o.Text };
+                if (!string.IsNullOrEmpty(o.Hex))
+                    item["hex"] = o.Hex;
+                items.Add(item);
+            }
+            root[name] = items;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(ListOverridesPath)!);
+        File.WriteAllText(ListOverridesPath, root.ToJsonString(new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }));
+    }
+
+    private static JsonObject? ReadListOverrides(out string? error)
+    {
+        error = null;
+        if (!File.Exists(ListOverridesPath))
+            return null;
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(ListOverridesPath)) as JsonObject;
+        }
+        catch (JsonException ex)
+        {
+            error = $"{Path.GetFileName(ListOverridesPath)} 을 읽지 못해 기본 목록을 씁니다: {ex.Message}";
+            return null;
         }
     }
 

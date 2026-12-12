@@ -20,13 +20,24 @@
     </support:DentalWindow.Resources>
 
     <DockPanel>
-        <TextBlock
-            Margin="20,12,20,4"
-            DockPanel.Dock="Top"
-            FontSize="12"
-            Foreground="#888888"
-            Text="카드를 누르면 선택됩니다. 예제는 지금까지 만든 그림이고, '예제 바꾸기'로 내 그림으로 바꿀 수 있습니다."
-            TextWrapping="Wrap" />
+        <DockPanel Margin="20,12,20,4" DockPanel.Dock="Top">
+            <Button
+                Height="26"
+                Margin="12,0,0,0"
+                Padding="12,0"
+                Click="OnEditListClick"
+                Content="목록 편집"
+                DockPanel.Dock="Right"
+                FontSize="12"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="이 칸의 선택지를 더하고 빼거나 이름 · 문장을 고칩니다" />
+            <TextBlock
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="#888888"
+                Text="카드를 누르면 선택됩니다. 예제는 지금까지 만든 그림이고, '예제 바꾸기'로 내 그림으로 바꿀 수 있습니다."
+                TextWrapping="Wrap" />
+        </DockPanel>
 
         <ScrollViewer Padding="16,8,16,16" VerticalScrollBarVisibility="Auto">
             <ItemsControl x:Name="Cards">

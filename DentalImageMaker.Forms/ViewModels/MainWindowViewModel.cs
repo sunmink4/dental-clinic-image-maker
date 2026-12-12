@@ -374,6 +374,37 @@ public partial class MainWindowViewModel : ObservableObject
                 s.RefreshThumbnail();
         if (picked is not null)
             slot.Selected = picked;
+        if (window.EditListRequested)
+            EditLists(slot);
+    }
+
+    /// <summary>
+    /// 선택지 목록 편집 창을 연다. slot 을 주면 그 칸이 지금 쓰는 목록(남성이면 남성 헤어)을 먼저 보여 준다.
+    /// 저장할 때마다 팩을 다시 읽어 칸에 바로 반영한다.
+    /// </summary>
+    [RelayCommand]
+    private void EditLists(OptionSlot? slot)
+    {
+        var listId = slot is null
+            ? null
+            : slot.Definition.Variants.FirstOrDefault(v => ReferenceEquals(v.Options, slot.Options))?.ListId ?? slot.Definition.ListId;
+        var window = new ListEditorWindow(Pack, listId, ReloadPack) { Owner = System.Windows.Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
+    /// <summary>팩을 다시 읽어 모든 칸의 선택지를 새 목록으로 바꾼다. 고른 값은 키로 이어진다.</summary>
+    private void ReloadPack()
+    {
+        PromptLibrary.Reload();
+        ColorSwatch.ClearCache();
+        var definitions = Pack.Groups.SelectMany(g => g.Slots).ToDictionary(d => d.Id);
+        foreach (var slot in AllSlots)
+            if (definitions.TryGetValue(slot.Id, out var definition))
+                slot.ReplaceDefinition(definition);
+        SyncVariants();
+        SaveCharacter();
+        OnPropertyChanged(nameof(FinalPrompt));
+        Status = PromptLibrary.LoadError ?? "선택지 목록을 저장해 바로 반영했습니다.";
     }
 
     /// <summary>예제 그림이 없는 카메라 구도 선택지에 방금 받은 첫 그림을 예제로 넣는다.</summary>

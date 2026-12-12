@@ -1,0 +1,231 @@
+<support:DentalWindow
+    x:Class="DentalImageMaker.Forms.UI.Views.ListEditorWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:support="clr-namespace:DentalImageMaker.Support.UI.Units;assembly=DentalImageMaker.Support"
+    Title="선택지 목록 편집"
+    Width="1180"
+    Height="760"
+    MinWidth="820"
+    MinHeight="480"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+
+    <support:DentalWindow.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/DentalImageMaker.Forms;component/Themes/SharedStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+            <Style x:Key="Label" TargetType="TextBlock">
+                <Setter Property="Margin" Value="0,10,0,4" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="#CCCCCC" />
+            </Style>
+            <Style x:Key="Hint" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="#888888" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="DarkList" TargetType="ListBox">
+                <Setter Property="Background" Value="#1E1E1E" />
+                <Setter Property="BorderBrush" Value="#3C3C3C" />
+                <Setter Property="Foreground" Value="#DDDDDD" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="ItemContainerStyle">
+                    <Setter.Value>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Bd" Padding="8,5" Background="Transparent">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#2A2D2E" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#094771" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </support:DentalWindow.Resources>
+
+    <DockPanel Margin="16,8,16,14">
+        <TextBlock
+            Margin="0,0,0,8"
+            DockPanel.Dock="Top"
+            Style="{StaticResource Hint}"
+            Text="왼쪽에서 목록을 고르고 선택지를 고치세요. 저장하면 바로 반영됩니다. 고친 목록만 따로 저장되므로, 고치지 않은 목록은 앱 업데이트를 그대로 따라갑니다." />
+
+        <!--  아래 버튼 줄  -->
+        <DockPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
+            <Button
+                Height="30"
+                Padding="12,0"
+                Click="OnRevertClick"
+                Content="이 목록 기본값으로 되돌리기"
+                DockPanel.Dock="Left"
+                FontSize="12"
+                Style="{StaticResource SecondaryButtonStyle}"
+                ToolTip="앱에 들어 있는 원래 선택지로 바꿉니다. 저장해야 반영됩니다." />
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <TextBlock
+                    x:Name="Message"
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="#E0A040" />
+                <Button
+                    Width="90"
+                    Height="30"
+                    Click="OnSaveClick"
+                    Content="저장"
+                    Style="{StaticResource AccentButtonStyle}" />
+                <Button
+                    Width="90"
+                    Height="30"
+                    Margin="8,0,0,0"
+                    Click="OnCloseClick"
+                    Content="닫기"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--  목록  -->
+            <DockPanel>
+                <TextBlock
+                    Margin="0,0,0,4"
+                    DockPanel.Dock="Top"
+                    Style="{StaticResource Label}"
+                    Text="목록 (● 저장 안 함 · 수정됨 = 내가 고친 목록)" />
+                <ListBox
+                    x:Name="Lists"
+                    DisplayMemberPath="DisplayLabel"
+                    SelectionChanged="OnListSelected"
+                    Style="{StaticResource DarkList}" />
+            </DockPanel>
+
+            <!--  선택지  -->
+            <DockPanel Grid.Column="2">
+                <TextBlock
+                    Margin="0,0,0,4"
+                    DockPanel.Dock="Top"
+                    Style="{StaticResource Label}"
+                    Text="선택지 (맨 위가 기본값)" />
+                <UniformGrid
+                    Margin="0,8,0,0"
+                    Columns="4"
+                    DockPanel.Dock="Bottom">
+                    <Button
+                        Height="28"
+                        Margin="0,0,4,0"
+                        Click="OnAddClick"
+                        Content="추가"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+                    <Button
+                        Height="28"
+                        Margin="0,0,4,0"
+                        Click="OnRemoveClick"
+                        Content="삭제"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+                    <Button
+                        Height="28"
+                        Margin="0,0,4,0"
+                        Click="OnUpClick"
+                        Content="▲ 위로"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+                    <Button
+                        Height="28"
+                        Click="OnDownClick"
+                        Content="▼ 아래로"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+                </UniformGrid>
+                <ListBox
+                    x:Name="Items"
+                    DisplayMemberPath="Name"
+                    SelectionChanged="OnItemSelected"
+                    Style="{StaticResource DarkList}" />
+            </DockPanel>
+
+            <!--  선택지 내용  -->
+            <ScrollViewer
+                x:Name="Detail"
+                Grid.Column="4"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock
+                        Margin="0,0,0,4"
+                        Style="{StaticResource Label}"
+                        Text="이름 (화면에 보이는 이름)" />
+                    <TextBox
+                        Height="30"
+                        Style="{StaticResource DarkTextBoxStyle}"
+                        Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+
+                    <TextBlock Style="{StaticResource Label}" Text="프롬프트 문장 (영어 권장 · 비우면 프롬프트에 넣지 않음)" />
+                    <TextBox
+                        Height="170"
+                        AcceptsReturn="False"
+                        Style="{StaticResource DarkTextBoxStyle}"
+                        Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                        TextWrapping="Wrap"
+                        VerticalContentAlignment="Top"
+                        VerticalScrollBarVisibility="Auto" />
+                    <TextBlock
+                        x:Name="WhoHint"
+                        Margin="0,4,0,0"
+                        Style="{StaticResource Hint}" />
+
+                    <StackPanel x:Name="ColorPanel">
+                        <TextBlock Style="{StaticResource Label}" Text="색 견본 (#RRGGBB · 비우면 견본 없음)" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox
+                                Width="120"
+                                Height="30"
+                                Style="{StaticResource DarkTextBoxStyle}"
+                                Text="{Binding Hex, UpdateSourceTrigger=PropertyChanged}" />
+                            <Border
+                                x:Name="Swatch"
+                                Width="30"
+                                Height="30"
+                                Margin="8,0,0,0"
+                                BorderBrush="#555555"
+                                BorderThickness="1"
+                                CornerRadius="3" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource Label}" Text="키" />
+                    <TextBlock
+                        Foreground="#AAAAAA"
+                        Text="{Binding KeyLabel}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource Hint}"
+                        Text="키는 예제 그림 · 저장된 선택 · 취향 기록과 이어져 있어 바꿀 수 없습니다. 새 선택지는 키를 자동으로 만듭니다." />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</support:DentalWindow>

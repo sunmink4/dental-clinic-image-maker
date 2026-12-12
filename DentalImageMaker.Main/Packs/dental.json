@@ -36,7 +36,7 @@
       "subject": "The dentist",
       "slots": [
         {"id": "dentist.gender", "title": "성별·나이", "options": "dentistGenders"},
-        {"id": "dentist.hair", "title": "헤어", "options": "femaleHairs", "variants": [{"when": {"slot": "dentist.gender", "keyPrefix": "gender.m"}, "options": "maleHairs"}]},
+        {"id": "dentist.hair", "title": "헤어", "options": "femaleHairs", "optionsLabel": "여성", "variants": [{"when": {"slot": "dentist.gender", "keyPrefix": "gender.m"}, "options": "maleHairs", "label": "남성"}]},
         {"id": "dentist.coat", "title": "가운", "options": "dentistCoats", "keepWhenFacesHidden": true},
         {"id": "dentist.coat_color", "title": "가운 색상", "options": "dentistCoatColors", "keepWhenFacesHidden": true, "omitWhen": {"slot": "dentist.coat", "key": "coat.none"}},
         {"id": "dentist.scrubs", "title": "스크럽 색상", "options": "dentistScrubs", "keepWhenFacesHidden": true},
@@ -50,7 +50,7 @@
       "subject": "The dental hygienist",
       "slots": [
         {"id": "hygienist.gender", "title": "성별·나이", "options": "hygienistGenders"},
-        {"id": "hygienist.hair", "title": "헤어", "options": "hygienistFemaleHairs", "variants": [{"when": {"slot": "hygienist.gender", "keyPrefix": "hyg.m"}, "options": "maleHairs"}]},
+        {"id": "hygienist.hair", "title": "헤어", "options": "hygienistFemaleHairs", "optionsLabel": "여성", "variants": [{"when": {"slot": "hygienist.gender", "keyPrefix": "hyg.m"}, "options": "maleHairs", "label": "남성"}]},
         {"id": "hygienist.outfit", "title": "복장", "options": "hygienistOutfits"},
         {"id": "hygienist.mask", "title": "마스크", "options": "dentistMasks"},
         {"id": "hygienist.accessory", "title": "안경·장신구", "options": "hygienistAccessories"}
