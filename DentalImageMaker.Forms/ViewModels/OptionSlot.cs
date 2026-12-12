@@ -5,34 +5,35 @@ using DentalImageMaker.Main.Prompts;
 namespace DentalImageMaker.Forms.ViewModels;
 
 /// <summary>
-/// 예제 그림 카드로 고르는 한 칸(카메라 시점·앵글, 주인공 헤어·복장 …).
+/// 예제 그림 카드로 고르는 한 칸(카메라 시점·앵글, 주인공 헤어·복장 …). 정의는 팩에서 온다.
 /// 버튼을 누르면 OptionPickerWindow 가 뜬다.
 /// </summary>
 public partial class OptionSlot : ObservableObject
 {
-    public OptionSlot(string id, string title, IReadOnlyList<PromptOption> options, bool videoOnly = false)
+    public OptionSlot(SlotDefinition definition)
     {
-        Id = id;
-        Title = title;
-        _options = options;
-        VideoOnly = videoOnly;
-        _selected = options[0];
-        _isVisible = !videoOnly;
+        Definition = definition;
+        _options = definition.Options;
+        _selected = definition.Options[0];
+        _isVisible = !definition.VideoOnly;
     }
 
-    /// <summary>설정 파일에 고른 값을 저장할 때 쓰는 이름(예: "dentist.hair").</summary>
-    public string Id { get; }
+    /// <summary>팩(Packs/*.json)에 적힌 이 칸의 정의.</summary>
+    public SlotDefinition Definition { get; }
 
-    public string Title { get; }
+    /// <summary>설정 파일에 고른 값을 저장할 때 쓰는 이름(예: "dentist.hair").</summary>
+    public string Id => Definition.Id;
+
+    public string Title => Definition.Title;
 
     /// <summary>선택 창 제목 앞에 붙는 묶음 이름(예: "치과의사", "카메라 구도").</summary>
-    public string Group { get; set; } = "";
+    public string Group => Definition.Group;
 
     /// <summary>문장 속 {who} 를 바꿀 주어(예: "The dentist"). 카메라 칸은 비어 있다.</summary>
-    public string Subject { get; set; } = "";
+    public string Subject => Definition.Subject;
 
     /// <summary>카메라 움직임처럼 영상일 때만 쓰는 칸.</summary>
-    public bool VideoOnly { get; }
+    public bool VideoOnly => Definition.VideoOnly;
 
     /// <summary>헤어처럼 성별에 따라 선택지 목록이 바뀌는 칸이 있다.</summary>
     [ObservableProperty]

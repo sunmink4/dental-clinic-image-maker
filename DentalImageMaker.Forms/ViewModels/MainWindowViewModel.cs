@@ -31,14 +31,14 @@ public partial class MainWindowViewModel : ObservableObject
             Rules.Add(new RuleOption(new PromptRule(custom.Text, custom.Text, true), isCustom: true, isOn: custom.IsOn));
         foreach (var rule in Rules)
             HookRule(rule);
-        // 저장해 둔 주인공·위생사 설정을 되살린다(헤어는 성별에 맞는 목록을 먼저 고른다).
+        // 저장해 둔 인물 설정을 되살린다(헤어처럼 다른 칸에 따라 바뀌는 목록은 그 칸을 먼저 고른 뒤 맞춘다).
         _includeDentist = settings.IncludeDentist;
         _includeHygienist = settings.IncludeHygienist;
         _includePatient = settings.IncludePatient;
         _isMouthMode = settings.MouthMode;
-        _dentistGender.SelectByKey(settings.SlotSelections.GetValueOrDefault(_dentistGender.Id));
-        _hygienistGender.SelectByKey(settings.SlotSelections.GetValueOrDefault(_hygienistGender.Id));
-        SyncHairOptions();
+        foreach (var id in VariantDrivers)
+            SlotById(id).SelectByKey(settings.SlotSelections.GetValueOrDefault(id));
+        SyncVariants();
         foreach (var slot in CharacterSlots)
             slot.SelectByKey(settings.SlotSelections.GetValueOrDefault(slot.Id));
 
@@ -54,13 +54,13 @@ public partial class MainWindowViewModel : ObservableObject
             {
                 if (e.PropertyName != nameof(OptionSlot.Selected))
                     return;
-                if (slot == _situation)
+                if (slot == Situation)
                     ApplySituation();
-                if (slot == _dentistGender || slot == _hygienistGender)
-                    SyncHairOptions();
+                if (VariantDrivers.Contains(slot.Id))
+                    SyncVariants();
                 if (CharacterSlots.Contains(slot))
                     SaveCharacter();
-                if (slot == _patientGender)
+                if (slot == PatientGender)
                     OnPropertyChanged(nameof(ReferenceLabel));
                 OnPropertyChanged(nameof(FinalPrompt));
             };
@@ -74,6 +74,8 @@ public partial class MainWindowViewModel : ObservableObject
         _outputFolder = settings.OutputFolder;
         _isSettingsPanelOpen = settings.SettingsPanelOpen;
         InitDaily();
+        if (PromptLibrary.LoadError is { } packError)
+            Status = packError;
     }
 
     // ---------- 선택지 ----------
@@ -110,69 +112,54 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FinalPrompt))]
     private string _freeText = "";
 
-    // ---------- 등장인물 (치과의사·치과위생사) ----------
+    // ---------- 칸 (팩에서 만든다) ----------
+    // 칸 구성 · 이름 · 주어 · 선택지는 Packs/dental.json 의 groups 에 있다. 여기서는 묶음별로 꺼내 화면에 건넨다.
 
-    private const string Dentist = "The dentist";
-    private const string Hygienist = "The dental hygienist";
+    private static PromptPack Pack => PromptLibrary.Pack;
 
-    private readonly OptionSlot _dentistGender = new("dentist.gender", "성별·나이", PromptLibrary.DentistGenders) { Group = "치과의사", Subject = Dentist };
-    private readonly OptionSlot _dentistHair = new("dentist.hair", "헤어", PromptLibrary.FemaleHairs) { Group = "치과의사", Subject = Dentist };
-    private readonly OptionSlot _hygienistGender = new("hygienist.gender", "성별·나이", PromptLibrary.HygienistGenders) { Group = "치과위생사", Subject = Hygienist };
-    private readonly OptionSlot _hygienistHair = new("hygienist.hair", "헤어", PromptLibrary.HygienistFemaleHairs) { Group = "치과위생사", Subject = Hygienist };
+    private Dictionary<string, IReadOnlyList<OptionSlot>>? _groups;
+    private Dictionary<string, OptionSlot>? _slotById;
 
-    private readonly OptionSlot _dentistCoat = new("dentist.coat", "가운", PromptLibrary.DentistCoats) { Group = "치과의사", Subject = Dentist };
-    private readonly OptionSlot _dentistCoatColor = new("dentist.coat_color", "가운 색상", PromptLibrary.DentistCoatColors) { Group = "치과의사", Subject = Dentist };
-    private IReadOnlyList<OptionSlot>? _dentistSlots;
-    private IReadOnlyList<OptionSlot>? _hygienistSlots;
+    private Dictionary<string, IReadOnlyList<OptionSlot>> Groups => _groups ??=
+        Pack.Groups.ToDictionary(g => g.Id, g => (IReadOnlyList<OptionSlot>)g.Slots.Select(d => new OptionSlot(d)).ToList());
+
+    private OptionSlot SlotById(string id) =>
+        (_slotById ??= Groups.Values.SelectMany(g => g).ToDictionary(s => s.Id)).TryGetValue(id, out var slot)
+            ? slot
+            : throw new KeyNotFoundException($"팩에 없는 칸입니다: {id}");
+
+    /// <summary>다른 칸의 선택지 목록을 바꾸는 칸(예: 성별 → 헤어 목록).</summary>
+    private IReadOnlySet<string> VariantDrivers => _variantDrivers ??=
+        Pack.Groups.SelectMany(g => g.Slots).SelectMany(d => d.Variants).Select(v => v.When.Slot).ToHashSet();
+    private IReadOnlySet<string>? _variantDrivers;
 
     /// <summary>주인공 치과의사. 기본값은 20대 후반 여성·낮은 포니테일·흰 가운+네이비 스크럽·마스크 착용.</summary>
-    public IReadOnlyList<OptionSlot> DentistSlots => _dentistSlots ??=
-    [
-        _dentistGender,
-        _dentistHair,
-        _dentistCoat,
-        _dentistCoatColor,
-        new("dentist.scrubs", "스크럽 색상", PromptLibrary.DentistScrubs) { Group = "치과의사", Subject = Dentist },
-        new("dentist.mask", "마스크", PromptLibrary.DentistMasks) { Group = "치과의사", Subject = Dentist },
-        new("dentist.accessory", "안경·장신구", PromptLibrary.DentistAccessories) { Group = "치과의사", Subject = Dentist },
-    ];
+    public IReadOnlyList<OptionSlot> DentistSlots => Groups["dentist"];
 
-    public IReadOnlyList<OptionSlot> HygienistSlots => _hygienistSlots ??=
-    [
-        _hygienistGender,
-        _hygienistHair,
-        new("hygienist.outfit", "복장", PromptLibrary.HygienistOutfits) { Group = "치과위생사", Subject = Hygienist },
-        new("hygienist.mask", "마스크", PromptLibrary.DentistMasks) { Group = "치과위생사", Subject = Hygienist },
-        new("hygienist.accessory", "안경·장신구", PromptLibrary.HygienistAccessories) { Group = "치과위생사", Subject = Hygienist },
-    ];
-
-    private const string Patient = "The patient";
-
-    private readonly OptionSlot _patientGender = new("patient.gender", "성별·나이", PromptLibrary.PatientGenders) { Group = "환자", Subject = Patient };
-    private readonly OptionSlot _patientHair = new("patient.hair", "헤어", PromptLibrary.PatientHairs) { Group = "환자", Subject = Patient };
-    private readonly OptionSlot _patientOutfit = new("patient.outfit", "옷", PromptLibrary.PatientOutfits) { Group = "환자", Subject = Patient };
-    private IReadOnlyList<OptionSlot>? _patientSlots;
+    public IReadOnlyList<OptionSlot> HygienistSlots => Groups["hygienist"];
 
     /// <summary>환자. 모든 칸의 기본값은 '지정 안 함'이라 고른 것만 프롬프트에 붙는다.</summary>
-    public IReadOnlyList<OptionSlot> PatientSlots => _patientSlots ??=
-    [
-        _patientGender,
-        _patientHair,
-        _patientOutfit,
-        new("patient.cover", "bib·덮개", PromptLibrary.PatientCovers) { Group = "환자", Subject = Patient },
-        new("patient.state", "자세·표정", PromptLibrary.PatientStates) { Group = "환자", Subject = Patient },
-    ];
-
-    private readonly OptionSlot _situation = new("treatment.situation", "상황 고르기", PromptLibrary.Situations) { Group = "치과 상황" };
-    private IReadOnlyList<OptionSlot>? _situationSlots;
-    private IReadOnlyList<OptionSlot>? _treatmentSlots;
+    public IReadOnlyList<OptionSlot> PatientSlots => Groups["patient"];
 
     /// <summary>접수·상담·진료 중·결제 같은 장면의 큰 틀. 화면에서는 '종류' 바로 아래에 둔다.</summary>
-    public IReadOnlyList<OptionSlot> SituationSlots => _situationSlots ??= [_situation];
+    public IReadOnlyList<OptionSlot> SituationSlots => Groups["situation"];
+
+    /// <summary>무슨 치료를 어느 치아에 하는지 + 진료실. 입안 장면은 이게 구체적이어야 잘 나온다.</summary>
+    public IReadOnlyList<OptionSlot> TreatmentSlots => Groups["treatment"];
+
+    /// <summary>환자 입안 모드의 칸: 범위·방향·머리 방향·고개 돌림·벌림·볼 당김·손. 이 모드에서는 카메라의 시점·앵글·샷을 숨긴다(겹치므로).</summary>
+    public IReadOnlyList<OptionSlot> MouthSlots => Groups["mouth"];
+
+    /// <summary>카메라 구도 칸들. 칸을 누르면 예제 그림 카드가 있는 선택 창이 뜬다.</summary>
+    public IReadOnlyList<OptionSlot> CameraSlots => Groups["camera"];
+
+    // 치과 장면 로직(상황 · 첨부 환자)이 직접 보는 칸.
+    private OptionSlot Situation => SlotById("treatment.situation");
+    private OptionSlot PatientGender => SlotById("patient.gender");
 
     /// <summary>상담·양치·접수처럼 진료 중이 아닌 상황을 골랐는지. 이때 진료용 규칙은 빠진다.</summary>
     public bool IsNonTreatmentSituation =>
-        _situation.IsVisible && _situation.IsSet && _situation.Selected.Key != PromptLibrary.TreatmentSituationKey;
+        Situation.IsVisible && Situation.IsSet && Situation.Selected.Key != PromptLibrary.TreatmentSituationKey;
 
     /// <summary>치식 차트를 보일지(접수·수납처럼 입안이 안 보이는 상황에서는 숨긴다).</summary>
     [ObservableProperty]
@@ -211,8 +198,8 @@ public partial class MainWindowViewModel : ObservableObject
     {
         var hidden = IsMouthMode
             ? []
-            : PromptLibrary.SituationHiddenSlots.GetValueOrDefault(_situation.Selected.Key) ?? [];
-        _situation.IsVisible = !IsMouthMode;
+            : PromptLibrary.SituationHiddenSlots.GetValueOrDefault(Situation.Selected.Key) ?? [];
+        Situation.IsVisible = !IsMouthMode;
         foreach (var slot in DentistSlots.Concat(HygienistSlots))
             slot.IsVisible = !IsMouthMode && !hidden.Contains(slot.Id);
         foreach (var slot in PatientSlots.Concat(TreatmentSlots))
@@ -226,41 +213,10 @@ public partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(FinalPrompt));
     }
 
-    /// <summary>무슨 치료를 어느 치아에 하는지. 입안 장면은 이게 구체적이어야 잘 나온다.</summary>
-    public IReadOnlyList<OptionSlot> TreatmentSlots => _treatmentSlots ??=
-    [
-        new("treatment.kind", "치료 종류", PromptLibrary.Treatments) { Group = "진료 내용" },
-        new("treatment.tooth", "치아 위치", PromptLibrary.ToothPositions) { Group = "진료 내용" },
-        new("treatment.detail", "입안 디테일", PromptLibrary.IntraoralDetails) { Group = "진료 내용" },
-        new("room.chair", "유니트 체어 색상", PromptLibrary.ChairColors) { Group = "진료실" },
-        new("room.recline", "체어 등받이 각도", PromptLibrary.ChairRecline) { Group = "진료실" },
-    ];
-
     // ---------- 환자 입안 ----------
 
-    private readonly OptionSlot _mouthFrame = new("mouth.frame", "입안 범위 (화면에 어디까지)", PromptLibrary.MouthFrames) { Group = "환자 입안" };
-    private IReadOnlyList<OptionSlot>? _mouthSlots;
-
-    /// <summary>환자 입안 모드의 칸: 범위·방향·머리 방향·고개 돌림·벌림·볼 당김·손. 이 모드에서는 카메라의 시점·앵글·샷을 숨긴다(겹치므로).</summary>
-    public IReadOnlyList<OptionSlot> MouthSlots => _mouthSlots ??=
-    [
-        _mouthFrame,
-        new("mouth.view", "보는 방향", PromptLibrary.MouthViews) { Group = "환자 입안" },
-        new("camera.head", "환자 머리 방향 (화면 기준)", PromptLibrary.HeadDirections) { Group = "환자 입안" },
-        new("camera.headroll", "환자 고개 돌림 (롤, 좌우)", PromptLibrary.HeadRolls) { Group = "환자 입안" },
-        new("mouth.open", "입 벌림", PromptLibrary.MouthOpenings) { Group = "환자 입안" },
-        new("mouth.cheek", "볼 당김", PromptLibrary.CheekRetractions) { Group = "환자 입안" },
-        new("mouth.hands", "손·기구", PromptLibrary.MouthHands) { Group = "환자 입안" },
-    ];
-
-    private bool MouthFrameActive => _mouthFrame.IsVisible && _mouthFrame.IsSet;
-
     [RelayCommand]
-    private void ResetMouth()
-    {
-        foreach (var slot in MouthSlots)
-            slot.Selected = slot.Options[0];
-    }
+    private void ResetMouth() => ResetGroup(MouthSlots);
 
     /// <summary>settings.json 에 저장하는 칸(인물·진료). 카메라 구도는 매번 고른다.</summary>
     private IEnumerable<OptionSlot> CharacterSlots =>
@@ -344,18 +300,10 @@ public partial class MainWindowViewModel : ObservableObject
     partial void OnIncludePatientChanged(bool value) => SaveCharacter();
 
     [RelayCommand]
-    private void ResetPatient()
-    {
-        foreach (var slot in PatientSlots)
-            slot.Selected = slot.Options[0];
-    }
+    private void ResetPatient() => ResetGroup(PatientSlots);
 
     [RelayCommand]
-    private void ResetTreatment()
-    {
-        foreach (var slot in TreatmentSlots)
-            slot.Selected = slot.Options[0];
-    }
+    private void ResetTreatment() => ResetGroup(TreatmentSlots);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FinalPrompt))]
@@ -369,14 +317,32 @@ public partial class MainWindowViewModel : ObservableObject
 
     partial void OnIncludeHygienistChanged(bool value) => SaveCharacter();
 
-    /// <summary>남성을 고르면 헤어 목록도 남성용으로 바꾼다(여성 헤어가 남은 채 모순된 프롬프트가 나가지 않게).</summary>
-    private void SyncHairOptions()
+    /// <summary>
+    /// 다른 칸에 따라 바뀌는 목록을 맞춘다(팩의 variants). 남성을 고르면 헤어 목록도 남성용으로 바뀌어,
+    /// 여성 헤어가 남은 채 모순된 프롬프트가 나가지 않는다.
+    /// </summary>
+    private void SyncVariants()
     {
-        _dentistHair.SwapOptions(_dentistGender.Selected.IsMale ? PromptLibrary.MaleHairs : PromptLibrary.FemaleHairs);
-        _hygienistHair.SwapOptions(_hygienistGender.Selected.Key.StartsWith("hyg.m", StringComparison.Ordinal)
-            ? PromptLibrary.MaleHairs
-            : PromptLibrary.HygienistFemaleHairs);
+        foreach (var slot in Groups.Values.SelectMany(g => g).Where(s => s.Definition.Variants.Count > 0))
+        {
+            var variant = slot.Definition.Variants.FirstOrDefault(v => v.When.Matches(SlotById(v.When.Slot).Selected.Key));
+            slot.SwapOptions(variant?.Options ?? slot.Definition.Options);
+        }
     }
+
+    /// <summary>묶음의 칸을 모두 첫 항목(기본값)으로. 바뀐 목록을 맞춘 뒤 그 칸도 첫 항목으로 돌린다.</summary>
+    private void ResetGroup(IReadOnlyList<OptionSlot> slots)
+    {
+        foreach (var slot in slots)
+            slot.Selected = slot.Options[0];
+        SyncVariants();
+        foreach (var slot in slots.Where(s => s.Definition.Variants.Count > 0))
+            slot.Selected = slot.Options[0];
+    }
+
+    /// <summary>팩의 omitWhen 조건에 걸려 문장을 빼는 칸인지(가운 없음 → 가운 색상, 첨부 환자 → 헤어·옷).</summary>
+    private bool IsOmitted(OptionSlot slot) =>
+        slot.Definition.OmitWhen is { } when && when.Matches(SlotById(when.Slot).Selected.Key);
 
     private void SaveCharacter()
     {
@@ -390,34 +356,12 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ResetDentist()
-    {
-        foreach (var slot in DentistSlots)
-            slot.Selected = slot.Options[0];
-        SyncHairOptions();
-        _dentistHair.Selected = _dentistHair.Options[0];
-    }
+    private void ResetDentist() => ResetGroup(DentistSlots);
 
     [RelayCommand]
-    private void ResetHygienist()
-    {
-        foreach (var slot in HygienistSlots)
-            slot.Selected = slot.Options[0];
-        SyncHairOptions();
-        _hygienistHair.Selected = _hygienistHair.Options[0];
-    }
+    private void ResetHygienist() => ResetGroup(HygienistSlots);
 
     // ---------- 카메라 구도 ----------
-
-    /// <summary>카메라 구도 칸들. 칸을 누르면 예제 그림 카드가 있는 선택 창이 뜬다.</summary>
-    public IReadOnlyList<OptionSlot> CameraSlots { get; } =
-    [
-        new("camera.view", "시점", PromptLibrary.Viewpoints) { Group = "카메라 구도" },
-        new("camera.angle", "앵글", PromptLibrary.Angles) { Group = "카메라 구도" },
-        new("camera.shot", "샷 크기", PromptLibrary.ShotSizes) { Group = "카메라 구도" },
-        new("camera.lens", "렌즈·심도", PromptLibrary.Lenses) { Group = "카메라 구도" },
-        new("camera.move", "카메라 움직임 (영상)", PromptLibrary.CameraMoves, videoOnly: true) { Group = "카메라 구도" },
-    ];
 
     /// <summary>칸을 누르면 예제 그림 카드 선택 창을 띄운다(카메라·인물 칸 공통).</summary>
     [RelayCommand]
@@ -450,11 +394,7 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ResetCamera()
-    {
-        foreach (var slot in CameraSlots)
-            slot.Selected = slot.Options[0];
-    }
+    private void ResetCamera() => ResetGroup(CameraSlots);
 
     /// <summary>프롬프트에 붙일 인물·카메라 문장. 인물이 먼저, 카메라가 뒤.</summary>
     private IEnumerable<string> OptionSentences()
@@ -470,40 +410,26 @@ public partial class MainWindowViewModel : ObservableObject
                 yield return ToothChartSentence();
             // 입안 클로즈업에서도 성별·나이는 넣는다. 빼면 모델이 아무렇게나(흔히 남성으로) 그린다.
             // 헤어·옷처럼 넓은 구도를 부르는 묘사만 아래(!IsIntraoral)에서 뺀다.
-            if (IsIntraoral && _patientGender.IsVisible)
-                yield return _patientGender.PromptText;
+            if (IsIntraoral && PatientGender.IsVisible)
+                yield return PatientGender.PromptText;
         }
 
         // 입안 클로즈업에서는 얼굴·머리·복장 묘사가 넓은 구도를 불러오므로 뺀다(손·기구·치아만 보이는 장면).
         if (!IsIntraoral)
         {
             // 의료진 얼굴이 화면 밖인 구도: 나이·헤어·마스크·안경 문장이 있으면 모델이 얼굴을 그리려 든다.
-            // 의사는 몸통이 보이니 가운·스크럽만 남기고, 위생사는 손만 나오니 전부 뺀다.
+            // 의사는 몸통이 보이니 가운·스크럽만 남기고(팩의 keepWhenFacesHidden), 위생사는 손만 나오니 전부 뺀다.
+            // 가운을 안 입으면 가운 색상, 첨부 이미지의 환자를 쓰면 헤어·옷 문장은 모순이라 뺀다(팩의 omitWhen).
             var facesHidden = StaffFacesHidden;
             if (IncludeDentist && !IsMouthMode)
-                foreach (var slot in DentistSlots.Where(s => s.IsVisible))
-                {
-                    // 가운을 안 입으면 가운 색상 문장은 모순이라 뺀다.
-                    if (slot == _dentistCoatColor && _dentistCoat.Selected.Key == PromptLibrary.NoCoatKey)
-                        continue;
-                    if (facesHidden && slot.Id is not ("dentist.coat" or "dentist.coat_color" or "dentist.scrubs"))
-                        continue;
-                    yield return slot.PromptText;
-                }
-            if (IncludeHygienist && !facesHidden && !IsMouthMode)
-                foreach (var slot in HygienistSlots.Where(s => s.IsVisible))
-                    yield return slot.PromptText;
+                foreach (var text in SlotSentences(DentistSlots, facesHidden))
+                    yield return text;
+            if (IncludeHygienist && !IsMouthMode)
+                foreach (var text in SlotSentences(HygienistSlots, facesHidden))
+                    yield return text;
             if (IncludePatient)
-            {
-                // 첨부 이미지의 환자를 쓰면 헤어·옷은 사진 그대로 — 다른 묘사가 섞이면 옷이 바뀐다.
-                var fromReference = _patientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey;
-                foreach (var slot in PatientSlots.Where(s => s.IsVisible))
-                {
-                    if (fromReference && (slot == _patientHair || slot == _patientOutfit))
-                        continue;
-                    yield return slot.PromptText;
-                }
-            }
+                foreach (var text in SlotSentences(PatientSlots, facesHidden: false))
+                    yield return text;
         }
 
         // 영상 전용 칸은 영상일 때만, 샷 크기는 입안 범위를 안 골랐을 때만 보인다.
@@ -511,14 +437,18 @@ public partial class MainWindowViewModel : ObservableObject
             yield return slot.PromptText;
     }
 
-    /// <summary>의료진 얼굴이 화면 밖인 구도인지: 시점이 '의사 뒤 위에서'.</summary>
-    private bool StaffFacesHidden =>
-        CameraSlots.Any(s => s.Selected.Key == PromptLibrary.FacelessViewKey);
+    /// <summary>보이는 칸의 문장. omitWhen 에 걸린 칸과, 얼굴이 화면 밖일 때 얼굴 쪽 칸은 뺀다.</summary>
+    private IEnumerable<string> SlotSentences(IEnumerable<OptionSlot> slots, bool facesHidden) =>
+        slots.Where(s => s.IsVisible && !IsOmitted(s) && !(facesHidden && !s.Definition.KeepWhenFacesHidden))
+            .Select(s => s.PromptText);
 
-    /// <summary>입안 클로즈업 장면인지: 입안 범위가 클로즈업이거나 샷 크기가 ECU.</summary>
+    /// <summary>의료진 얼굴이 화면 밖인 구도인지(팩의 facesHiddenKeys, 예: 시점 '의사 뒤 위에서').</summary>
+    private bool StaffFacesHidden =>
+        AllSlots.Any(s => Pack.FacesHiddenKeys.Contains(s.Selected.Key));
+
+    /// <summary>입안 클로즈업 장면인지(팩의 closeUpKeys: 입안 범위가 클로즈업이거나 샷 크기가 ECU).</summary>
     private bool IsIntraoral =>
-        (MouthFrameActive && PromptLibrary.MouthCloseFrames.Contains(_mouthFrame.Selected.Key))
-        || CameraSlots.Any(s => s.IsVisible && s.Selected.Key == "shot.ecu");
+        AllSlots.Any(s => s.IsVisible && s.IsSet && Pack.CloseUpKeys.Contains(s.Selected.Key));
 
     partial void OnIsVideoKindChanged(bool value)
     {
@@ -576,7 +506,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>첨부 칸 머리글 — 환자 입안이거나 환자를 '첨부 이미지의 환자'로 골랐으면 첨부가 곧 환자 사진이다.</summary>
     public string ReferenceLabel =>
-        IsMouthMode || _patientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey ? "환자 이미지 (첨부)" : "참고 이미지 (첨부)";
+        IsMouthMode || PatientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey ? "환자 이미지 (첨부)" : "참고 이미지 (첨부)";
 
     private GenerationKind Kind => IsVideoKind ? GenerationKind.Video : GenerationKind.Image;
 
@@ -584,7 +514,7 @@ public partial class MainWindowViewModel : ObservableObject
     /// 사진을 첨부하고 그림 화풍(웹툰 등)을 고르면 모델이 사진의 실사 느낌을 그대로 따라 그린다 — 첨부는 인물 · 구도 참고일 뿐이라고 못 박는다.
     /// </summary>
     private string? ReferenceStyleSentence =>
-        References.Count > 0 && !string.IsNullOrWhiteSpace(SelectedStyle?.Before) && SelectedStyle.Before != PromptLibrary.PhotoStyle
+        References.Count > 0 && !string.IsNullOrWhiteSpace(SelectedStyle?.Before) && !SelectedStyle.IsPhoto
             ? "Use the attached image only as a reference for the person's identity and the composition; draw the final image entirely in the art style described above, not as a photograph."
             : null;
 
@@ -838,6 +768,14 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenSiteSettings() => OpenPath(SiteProfileStore.Location);
 
+    /// <summary>프롬프트 팩(칸 · 선택지 · 색 · 화풍 · 규칙)을 연다. 처음이면 기본 팩을 앱 폴더에 꺼내 둔다. 고친 내용은 다시 켜면 반영된다.</summary>
+    [RelayCommand]
+    private void OpenPromptPack()
+    {
+        OpenPath(PromptLibrary.ExportUserPack());
+        Status = "dental.json 을 고친 뒤 앱을 다시 켜면 반영됩니다. 파일을 지우면 기본 팩으로 돌아갑니다.";
+    }
+
     [RelayCommand]
     private void CopyPrompt() => System.Windows.Clipboard.SetText(FinalPrompt);
 
@@ -845,7 +783,7 @@ public partial class MainWindowViewModel : ObservableObject
     private bool CheckPatientReference()
     {
         if (IncludePatient && !ContinueChat && References.Count == 0
-            && _patientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey)
+            && PatientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey)
         {
             Status = "환자를 '첨부 이미지의 환자'로 골랐습니다. 참고 이미지에 환자 사진을 첨부해 주세요.";
             return false;

@@ -1,0 +1,259 @@
+using System.IO;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace DentalImageMaker.Main.Prompts;
+
+/// <summary>"이 칸에서 이 값(또는 이 접두어로 시작하는 값)을 골랐을 때".</summary>
+public sealed record SlotCondition(string Slot, string? Key, string? KeyPrefix)
+{
+    public bool Matches(string selectedKey) =>
+        Key is not null ? selectedKey == Key
+        : KeyPrefix is not null && selectedKey.StartsWith(KeyPrefix, StringComparison.Ordinal);
+}
+
+/// <summary>다른 칸의 값에 따라 바뀌는 선택지 목록(예: 남성을 고르면 남성 헤어).</summary>
+public sealed record SlotVariant(SlotCondition When, IReadOnlyList<PromptOption> Options);
+
+/// <summary>
+/// 칸 하나의 정의. Subject 는 문장 속 {who} 를 바꿀 주어, Group 은 선택 창 제목 앞에 붙는 묶음 이름.
+/// KeepWhenFacesHidden: 의료진 얼굴이 화면 밖인 구도에서도 남기는 칸(몸에 보이는 가운·스크럽).
+/// OmitWhen: 이 조건이면 문장을 빼는 칸(가운 없음 → 가운 색상).
+/// </summary>
+public sealed record SlotDefinition(string Id, string Title, string Group, string Subject, IReadOnlyList<PromptOption> Options)
+{
+    public bool VideoOnly { get; init; }
+    public bool KeepWhenFacesHidden { get; init; }
+    public SlotCondition? OmitWhen { get; init; }
+    public IReadOnlyList<SlotVariant> Variants { get; init; } = [];
+
+    /// <summary>기본 목록과 모든 변형 목록의 선택지(취향 기록에서 이름을 찾을 때).</summary>
+    public IEnumerable<PromptOption> AllOptions => Options.Concat(Variants.SelectMany(v => v.Options));
+}
+
+public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnlyList<SlotDefinition> Slots);
+
+/// <summary>
+/// 프롬프트 팩: 칸 구성 · 선택지 목록 · 팔레트 · 화풍 · 규칙을 한 JSON 에 담는다(Packs/dental.json).
+/// 코드는 팩을 읽어 칸을 만들 뿐이라, 선택지를 더하거나 문장을 고치는 일은 JSON 만 고치면 된다.
+/// 목록 항목은 다섯 꼴이다:
+///   "none"                                     → 지정 안 함
+///   {"key","name","text"}                      → 선택지 하나
+///   {"colors": {keyPrefix, text, name?, choices}} → 팔레트 색마다 하나(ColorPalette)
+///   {"clock": N, "label"}                      → 치과 시계 N시 입안 방향(AngleOptions)
+///   {"headTurn": "straight"|"right"|"left", "degrees": [..]} → 고개 돌림(AngleOptions)
+/// </summary>
+public sealed class PromptPack
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required IReadOnlyList<PaletteColor> Palette { get; init; }
+    public required IReadOnlyDictionary<string, IReadOnlyList<PromptOption>> Lists { get; init; }
+    public required IReadOnlyList<SlotGroup> Groups { get; init; }
+
+    /// <summary>상황 키 → 그 상황에서 숨길 칸 Id(묶음 이름 @… 은 풀어 둔다).</summary>
+    public required IReadOnlyDictionary<string, string[]> SituationHides { get; init; }
+
+    /// <summary>고르면 의료진 얼굴이 화면 밖으로 나가는 선택지 키.</summary>
+    public required IReadOnlySet<string> FacesHiddenKeys { get; init; }
+
+    /// <summary>고르면 입안 클로즈업으로 보는 선택지 키(얼굴·복장 묘사를 뺀다).</summary>
+    public required IReadOnlySet<string> CloseUpKeys { get; init; }
+
+    public required IReadOnlyList<PromptPreset> Styles { get; init; }
+    public required IReadOnlyList<PromptRule> Rules { get; init; }
+    public required IReadOnlyList<AspectRatio> AspectRatios { get; init; }
+
+    public SlotGroup Group(string id) =>
+        Groups.FirstOrDefault(g => g.Id == id) ?? throw new KeyNotFoundException($"팩에 없는 묶음입니다: {id}");
+
+    // ---------- 읽기 ----------
+
+    public const string EmbeddedName = "DentalImageMaker.Main.Packs.dental.json";
+
+    /// <summary>앱에 들어 있는 기본 팩 JSON.</summary>
+    public static string EmbeddedJson()
+    {
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedName)
+            ?? throw new InvalidOperationException($"기본 팩이 없습니다: {EmbeddedName}");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// userPath 에 파일이 있으면 그걸 읽고, 없거나 잘못됐으면 기본 팩을 쓴다. 잘못됐을 때는 error 에 까닭을 남긴다.
+    /// </summary>
+    public static PromptPack Load(string? userPath, out string? error)
+    {
+        error = null;
+        if (!string.IsNullOrEmpty(userPath) && File.Exists(userPath))
+        {
+            try
+            {
+                return Parse(File.ReadAllText(userPath));
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException or InvalidOperationException or ArgumentException)
+            {
+                error = $"{Path.GetFileName(userPath)} 을 읽지 못해 기본 팩을 씁니다: {ex.Message}";
+            }
+        }
+        return Parse(EmbeddedJson());
+    }
+
+    public static PromptPack Parse(string json)
+    {
+        var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true,
+        })?.AsObject() ?? throw new FormatException("팩이 비어 있습니다.");
+
+        var palette = Array(root, "palette")
+            .Select(n => new PaletteColor(Str(n, "id"), Str(n, "name"), Str(n, "english"), Str(n, "hex")))
+            .ToList();
+        var paletteById = palette.ToDictionary(c => c.Id);
+
+        var lists = new Dictionary<string, IReadOnlyList<PromptOption>>();
+        foreach (var (name, node) in Obj(root, "lists"))
+            lists[name] = ParseList(name, node?.AsArray() ?? throw new FormatException($"lists.{name} 은 배열이어야 합니다."), paletteById);
+
+        IReadOnlyList<PromptOption> ListRef(string name) =>
+            lists.TryGetValue(name, out var list) ? list : throw new KeyNotFoundException($"lists 에 없는 목록입니다: {name}");
+
+        var groups = Array(root, "groups").Select(g =>
+        {
+            var groupTitle = Str(g, "title");
+            var subject = OptStr(g, "subject") ?? "";
+            var slots = Array(g, "slots").Select(s => new SlotDefinition(
+                Str(s, "id"), Str(s, "title"), OptStr(s, "group") ?? groupTitle, OptStr(s, "subject") ?? subject,
+                ListRef(Str(s, "options")))
+            {
+                VideoOnly = Bool(s, "videoOnly"),
+                KeepWhenFacesHidden = Bool(s, "keepWhenFacesHidden"),
+                OmitWhen = s?["omitWhen"] is { } omit ? Condition(omit) : null,
+                Variants = (s?["variants"]?.AsArray() ?? [])
+                    .Select(v => new SlotVariant(Condition(v?["when"]), ListRef(Str(v, "options"))))
+                    .ToList(),
+            }).ToList();
+            return new SlotGroup(Str(g, "id"), groupTitle, subject, slots);
+        }).ToList();
+
+        var sets = Obj(root, "slotSets").ToDictionary(p => p.Key, p => Strings(p.Value));
+        var hides = Obj(root, "situationHides")
+            .ToDictionary(p => p.Key, p => ExpandSets(Strings(p.Value), sets).Distinct().ToArray());
+
+        var snippets = (root["snippets"]?.AsObject() ?? []).ToDictionary(p => p.Key, p => p.Value?.GetValue<string>() ?? "");
+        string Fill(string text) => snippets.Aggregate(text, (t, s) => t.Replace("{{" + s.Key + "}}", s.Value));
+
+        return new PromptPack
+        {
+            Id = Str(root, "id"),
+            Name = Str(root, "name"),
+            Palette = palette,
+            Lists = lists,
+            Groups = groups,
+            SituationHides = hides,
+            FacesHiddenKeys = Strings(root["facesHiddenKeys"]).ToHashSet(),
+            CloseUpKeys = Strings(root["closeUpKeys"]).ToHashSet(),
+            Styles = Array(root, "styles")
+                .Select(n => new PromptPreset(Str(n, "name"), Fill(OptStr(n, "text") ?? "")) { IsPhoto = Bool(n, "photo") })
+                .ToList(),
+            Rules = Array(root, "rules")
+                .Select(n => new PromptRule(Str(n, "name"), Fill(Str(n, "text")), Bool(n, "on"), Bool(n, "treatmentOnly")))
+                .ToList(),
+            AspectRatios = Array(root, "aspectRatios")
+                .Select(n => new AspectRatio(Str(n, "name"), OptStr(n, "text") ?? ""))
+                .ToList(),
+        };
+    }
+
+    private static List<PromptOption> ParseList(string name, JsonArray items, IReadOnlyDictionary<string, PaletteColor> palette)
+    {
+        var options = new List<PromptOption>();
+        foreach (var item in items)
+        {
+            if (item is JsonValue v && v.GetValue<string>() == "none")
+            {
+                options.Add(new("", "지정 안 함", ""));
+                continue;
+            }
+            var o = item?.AsObject() ?? throw new FormatException($"lists.{name}: 빈 항목이 있습니다.");
+            if (o["colors"] is JsonObject c)
+            {
+                var choices = (c["choices"]?.AsArray() ?? []).Select(ch => ch is JsonValue cv
+                    ? new ColorChoice(cv.GetValue<string>())
+                    : new ColorChoice(Str(ch, "color"))
+                    {
+                        Key = OptStr(ch, "key"),
+                        Name = OptStr(ch, "name"),
+                        English = OptStr(ch, "english"),
+                        Text = OptStr(ch, "text"),
+                    });
+                options.AddRange(ColorPalette.Build(palette, Str(c, "keyPrefix"), Str(c, "text"), choices, OptStr(c, "name") ?? "{name}"));
+            }
+            else if (o["clock"] is { } clock)
+            {
+                options.Add(AngleOptions.DentalClock(clock.GetValue<int>(), Str(o, "label")));
+            }
+            else if (o["headTurn"] is { } turn)
+            {
+                var side = turn.GetValue<string>();
+                if (side == "straight")
+                    options.Add(AngleOptions.HeadTurnStraight());
+                else
+                    foreach (var degrees in o["degrees"]?.AsArray() ?? [])
+                        options.Add(AngleOptions.HeadTurn(side switch
+                        {
+                            "right" => true,
+                            "left" => false,
+                            _ => throw new FormatException($"lists.{name}: headTurn 은 straight · right · left 중 하나입니다."),
+                        }, degrees!.GetValue<int>()));
+            }
+            else
+            {
+                options.Add(new(Str(o, "key"), Str(o, "name"), OptStr(o, "text") ?? ""));
+            }
+        }
+        if (options.Count == 0)
+            throw new FormatException($"lists.{name} 이 비어 있습니다.");
+        return options;
+    }
+
+    private static IEnumerable<string> ExpandSets(IEnumerable<string> ids, IReadOnlyDictionary<string, string[]> sets, int depth = 0)
+    {
+        if (depth > 8)
+            throw new FormatException("slotSets 가 서로를 끝없이 부릅니다.");
+        foreach (var id in ids)
+        {
+            if (!id.StartsWith('@'))
+            {
+                yield return id;
+                continue;
+            }
+            if (!sets.TryGetValue(id[1..], out var set))
+                throw new KeyNotFoundException($"slotSets 에 없는 묶음입니다: {id}");
+            foreach (var inner in ExpandSets(set, sets, depth + 1))
+                yield return inner;
+        }
+    }
+
+    private static SlotCondition Condition(JsonNode? n) =>
+        new(Str(n, "slot"), OptStr(n, "key"), OptStr(n, "keyPrefix"));
+
+    private static string Str(JsonNode? n, string name) =>
+        OptStr(n, name) ?? throw new FormatException($"'{name}' 이 없습니다: {n?.ToJsonString()[..Math.Min(80, n.ToJsonString().Length)]}");
+
+    private static string? OptStr(JsonNode? n, string name) => n?[name]?.GetValue<string>();
+
+    private static bool Bool(JsonNode? n, string name) => n?[name]?.GetValue<bool>() ?? false;
+
+    private static JsonArray Array(JsonNode? n, string name) =>
+        n?[name]?.AsArray() ?? throw new FormatException($"'{name}' 배열이 없습니다.");
+
+    private static JsonObject Obj(JsonNode? n, string name) =>
+        n?[name]?.AsObject() ?? [];
+
+    private static string[] Strings(JsonNode? n) =>
+        (n?.AsArray() ?? []).Select(x => x!.GetValue<string>()).ToArray();
+}

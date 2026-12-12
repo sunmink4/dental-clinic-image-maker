@@ -118,7 +118,7 @@ public partial class MainWindowViewModel
             foreach (var (slot, selected) in snapshot)
             {
                 if (!slot.Options.Contains(selected))
-                    continue; // 성별이 되돌아가며 헤어 목록이 바뀌는 중이면 아래 SyncHairOptions 뒤에 다시 맞는다.
+                    continue; // 성별이 되돌아가며 헤어 목록이 바뀌는 중이면 SyncVariants 뒤에 다시 맞는다.
                 slot.Selected = selected;
             }
         }
@@ -310,7 +310,7 @@ public partial class MainWindowViewModel
     private static string OptionName(OptionSlot slot, string key)
     {
         // 헤어처럼 목록이 성별 따라 바뀌는 칸은 지금 목록에 없을 수 있다.
-        var all = slot.Options.Concat(PromptLibrary.FemaleHairs).Concat(PromptLibrary.MaleHairs).Concat(PromptLibrary.HygienistFemaleHairs);
+        var all = slot.Options.Concat(slot.Definition.AllOptions);
         return all.FirstOrDefault(o => o.Key == key)?.Name ?? key;
     }
 

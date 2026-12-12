@@ -16,6 +16,13 @@ public class App : Application
     {
         base.OnStartup(e);
 
+        // 키 없는 공용 스타일(가는 스크롤바 등)은 앱 리소스에 있어야 창 본문 전체에 걸린다.
+        // MainWindow 스타일이 든 테마 사전(Generic.xaml)에 머지된 것만으로는 본문의 ScrollBar 까지 닿지 않는다.
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/DentalImageMaker.Forms;component/Themes/SharedStyles.xaml", UriKind.Relative),
+        });
+
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices((_, services) => ConfigureServices(services))
             .Build();

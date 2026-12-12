@@ -968,7 +968,7 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
-                                <StackPanel Margin="0,6,0,0" Orientation="Horizontal">
+                                <WrapPanel Margin="0,6,0,0" Orientation="Horizontal">
                                     <Button
                                         Width="110"
                                         Height="28"
@@ -993,7 +993,16 @@
                                         FontSize="12"
                                         Style="{StaticResource SecondaryButtonStyle}"
                                         ToolTip="사이트 화면이 바뀌어 자동 조작이 안 될 때 sites.json 을 고친다" />
-                                </StackPanel>
+                                    <Button
+                                        Width="100"
+                                        Height="28"
+                                        Margin="6,0,0,0"
+                                        Command="{Binding OpenPromptPackCommand}"
+                                        Content="프롬프트 팩 열기"
+                                        FontSize="12"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        ToolTip="칸 · 선택지 · 색 · 화풍 · 규칙이 담긴 dental.json 을 연다. 고친 뒤 앱을 다시 켜면 반영된다" />
+                                </WrapPanel>
                             </StackPanel>
                         </ScrollViewer>
 
@@ -1129,11 +1138,32 @@
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Width="140" ToolTip="{Binding Prompt}">
+                                                <!--  그림을 누르면 연다. 오른쪽 클릭: 참고 이미지로 첨부.  -->
                                                 <Border
                                                     Height="100"
                                                     Background="#1E1E1E"
                                                     BorderBrush="#3C3C3C"
-                                                    BorderThickness="1">
+                                                    BorderThickness="1"
+                                                    Cursor="Hand"
+                                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}">
+                                                    <Border.InputBindings>
+                                                        <MouseBinding
+                                                            Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                            CommandParameter="{Binding}"
+                                                            Gesture="LeftClick" />
+                                                    </Border.InputBindings>
+                                                    <Border.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem
+                                                                Command="{Binding PlacementTarget.Tag.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                CommandParameter="{Binding}"
+                                                                Header="열기" />
+                                                            <MenuItem
+                                                                Command="{Binding PlacementTarget.Tag.UseResultAsReferenceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                CommandParameter="{Binding}"
+                                                                Header="참고 이미지로 첨부" />
+                                                        </ContextMenu>
+                                                    </Border.ContextMenu>
                                                     <Grid>
                                                         <TextBlock
                                                             HorizontalAlignment="Center"
@@ -1149,27 +1179,7 @@
                                                     Foreground="#CCCCCC"
                                                     Text="{Binding FileName}"
                                                     TextTrimming="CharacterEllipsis" />
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Button
-                                                        Width="66"
-                                                        Height="20"
-                                                        Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                        CommandParameter="{Binding}"
-                                                        Content="열기"
-                                                        FontSize="11"
-                                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                                    <Button
-                                                        Width="66"
-                                                        Height="20"
-                                                        Margin="4,0,0,0"
-                                                        Command="{Binding DataContext.UseResultAsReferenceCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                        CommandParameter="{Binding}"
-                                                        Content="참고로"
-                                                        FontSize="11"
-                                                        Style="{StaticResource SecondaryButtonStyle}"
-                                                        ToolTip="다음 요청의 참고 이미지로 첨부" />
-                                                </StackPanel>
-                                                <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
+                                                <StackPanel Margin="0,2,0,0" Orientation="Horizontal">
                                                     <Button
                                                         Width="66"
                                                         Height="20"
