@@ -197,21 +197,47 @@
                         Style="{StaticResource Hint}" />
 
                     <StackPanel x:Name="ColorPanel">
-                        <TextBlock Style="{StaticResource Label}" Text="색 견본 (#RRGGBB · 비우면 견본 없음)" />
+                        <TextBlock Style="{StaticResource Label}" Text="색 견본 (견본을 누르면 색 선택 창 · #RRGGBB 로 직접 적어도 됨 · 비우면 견본 없음)" />
                         <StackPanel Orientation="Horizontal">
                             <TextBox
                                 Width="120"
                                 Height="30"
                                 Style="{StaticResource DarkTextBoxStyle}"
                                 Text="{Binding Hex, UpdateSourceTrigger=PropertyChanged}" />
-                            <Border
-                                x:Name="Swatch"
+                            <Button
+                                x:Name="SwatchButton"
                                 Width="30"
                                 Height="30"
                                 Margin="8,0,0,0"
-                                BorderBrush="#555555"
-                                BorderThickness="1"
-                                CornerRadius="3" />
+                                Background="Transparent"
+                                Click="OnPickColorClick"
+                                Cursor="Hand"
+                                ToolTip="눌러서 색 고르기">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border
+                                            x:Name="Swatch"
+                                            Background="{Binding Background, RelativeSource={RelativeSource TemplatedParent}}"
+                                            BorderBrush="#555555"
+                                            BorderThickness="1"
+                                            CornerRadius="3" />
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Swatch" Property="BorderBrush" Value="#0078D4" />
+                                                <Setter TargetName="Swatch" Property="BorderThickness" Value="2" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                            <Button
+                                Height="30"
+                                Margin="8,0,0,0"
+                                Padding="12,0"
+                                Click="OnPickColorClick"
+                                Content="색 고르기…"
+                                FontSize="12"
+                                Style="{StaticResource SecondaryButtonStyle}" />
                         </StackPanel>
                     </StackPanel>
 

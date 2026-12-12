@@ -3,8 +3,15 @@
         <TargetFramework>net8.0-windows</TargetFramework>
         <Nullable>enable</Nullable>
         <UseWPF>true</UseWPF>
+        <!--  색 견본을 누르면 뜨는 Windows 색 선택 창(ColorDialog)만 쓴다. WPF 형식과 이름이 겹치지 않게 전역 using 은 뺀다.  -->
+        <UseWindowsForms>true</UseWindowsForms>
         <ImplicitUsings>enable</ImplicitUsings>
     </PropertyGroup>
+
+    <ItemGroup>
+        <Using Remove="System.Windows.Forms" />
+        <Using Remove="System.Drawing" />
+    </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\DentalImageMaker.Main\DentalImageMaker.Main.csproj" />

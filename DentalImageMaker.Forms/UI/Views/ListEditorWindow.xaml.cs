@@ -95,15 +95,60 @@ public partial class ListEditorWindow
     {
         try
         {
-            Swatch.Background = string.IsNullOrWhiteSpace(_current?.Hex)
+            SwatchButton.Background = string.IsNullOrWhiteSpace(_current?.Hex)
                 ? Brushes.Transparent
                 : new SolidColorBrush((Color)ColorConverter.ConvertFromString(_current.Hex.Trim()));
         }
         catch (FormatException)
         {
-            Swatch.Background = Brushes.Transparent;
+            SwatchButton.Background = Brushes.Transparent;
         }
     }
+
+    /// <summary>Windows 색 선택 창을 띄워 견본 색을 고른다. 팩 팔레트 색을 '사용자 지정 색'에 미리 채운다.</summary>
+    private void OnPickColorClick(object sender, RoutedEventArgs e)
+    {
+        if (_current is null)
+            return;
+        using var dialog = new System.Windows.Forms.ColorDialog
+        {
+            FullOpen = true,
+            AnyColor = true,
+            CustomColors = PromptLibrary.Pack.Palette.Take(16).Select(c => ToBgr(ParseColor(c.Hex))).ToArray(),
+        };
+        if (ParseColor(_current.Hex) is { } now)
+            dialog.Color = System.Drawing.Color.FromArgb(now.R, now.G, now.B);
+
+        var owner = new System.Windows.Forms.NativeWindow();
+        owner.AssignHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        try
+        {
+            if (dialog.ShowDialog(owner) != System.Windows.Forms.DialogResult.OK)
+                return;
+        }
+        finally
+        {
+            owner.ReleaseHandle();
+        }
+        _current.Hex = $"#{dialog.Color.R:X2}{dialog.Color.G:X2}{dialog.Color.B:X2}";
+    }
+
+    private static Color? ParseColor(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+            return null;
+        try
+        {
+            return (Color)ColorConverter.ConvertFromString(hex.Trim());
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    // ColorDialog.CustomColors 는 0x00BBGGRR 꼴의 정수다.
+    private static int ToBgr(Color? c) => c is { } v ? v.B << 16 | v.G << 8 | v.R : 0xFFFFFF;
 
     // ---------- 선택지 추가 · 삭제 · 순서 ----------
 
