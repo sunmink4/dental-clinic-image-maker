@@ -32,9 +32,6 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var rule in Rules)
             HookRule(rule);
         // 저장해 둔 인물 설정을 되살린다(헤어처럼 다른 칸에 따라 바뀌는 목록은 그 칸을 먼저 고른 뒤 맞춘다).
-        _includeDentist = settings.IncludeDentist;
-        _includeHygienist = settings.IncludeHygienist;
-        _includePatient = settings.IncludePatient;
         _isMouthMode = settings.MouthMode;
         InitSlots();
 
@@ -124,7 +121,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (e.PropertyName != nameof(OptionSlot.Selected) || sender is not OptionSlot slot)
             return;
-        if (slot == Situation)
+        if (slot == Situation || OmitDrivers.Contains(slot.Id))
             ApplySituation();
         if (VariantDrivers.Contains(slot.Id))
             SyncVariants();
@@ -143,32 +140,65 @@ public partial class MainWindowViewModel : ObservableObject
         _groups = null;
         _slotById = null;
         _variantDrivers = null;
-        _customGroups = null;
+        _omitDrivers = null;
+        _groupViews = null;
         InitSlots();
         ApplySituation();
         OnPropertyChanged(string.Empty); // 칸 목록 · 묶음 표시를 모두 다시 읽게 한다.
     }
 
-    /// <summary>
-    /// 칸 구성 편집에서 사용자가 만든 묶음(보호자 등). 치과 상황 장면에서 인물 묶음 아래에 붙고,
-    /// '프롬프트에 넣기'가 켜져 있으면 칸 문장이 환자 문장 뒤에 붙는다.
-    /// </summary>
-    public IReadOnlyList<CustomGroupView> CustomGroups => _customGroups ??= Pack.Groups
-        .Where(g => g.IsCustom && !g.Hidden)
-        .Select(g => new CustomGroupView(g, Groups[g.Id], _settings.IncludeGroups.GetValueOrDefault(g.Id, true),
-            PickOptionCommand, ResetGroup, () =>
-            {
-                SaveCharacter();
-                OnPropertyChanged(nameof(FinalPrompt));
-            }))
-        .ToList();
-    private IReadOnlyList<CustomGroupView>? _customGroups;
+    // ---------- 화면의 묶음 (팩에서 그린다) ----------
+    // 팩의 groups 순서대로 그린다. 사용자가 만든 묶음(보호자 등)은 인물 묶음(주어가 있는 기본 묶음) 바로 뒤에 붙는다.
+    // top 인 묶음(치과 상황 · 환자 입안)은 '만들 장면' 바로 아래, 나머지는 화풍 아래 본문에 그린다.
 
-    // 칸 구성 편집에서 숨긴 기본 묶음은 머리글째 숨긴다(칸도 숨겨져 프롬프트에서 빠진다).
-    public bool ShowDentistGroup => !Pack.Group("dentist").Hidden;
-    public bool ShowHygienistGroup => !Pack.Group("hygienist").Hidden;
-    public bool ShowPatientGroup => !Pack.Group("patient").Hidden;
-    public bool ShowCameraGroup => !Pack.Group("camera").Hidden;
+    /// <summary>화면에 그리는 모든 묶음(팩 순서, 사용자 묶음은 인물 뒤).</summary>
+    public IReadOnlyList<GroupView> GroupViews => _groupViews ??= BuildGroupViews();
+    private IReadOnlyList<GroupView>? _groupViews;
+
+    public IEnumerable<GroupView> TopGroups => GroupViews.Where(g => g.Group.Top);
+    public IEnumerable<GroupView> MainGroups => GroupViews.Where(g => !g.Group.Top);
+
+    private List<GroupView> BuildGroupViews()
+    {
+        var builtIn = Pack.Groups.Where(g => !g.IsCustom).ToList();
+        var custom = Pack.Groups.Where(g => g.IsCustom);
+        var lastPerson = builtIn.FindLastIndex(g => !string.IsNullOrEmpty(g.Subject));
+        var ordered = builtIn.Take(lastPerson + 1).Concat(custom).Concat(builtIn.Skip(lastPerson + 1));
+        var views = ordered.Select(g => new GroupView(g, Groups[g.Id], IncludeSetting(g), PickOptionCommand, ResetGroup, () =>
+        {
+            SaveCharacter();
+            OnPropertyChanged(nameof(IncludePatient));
+            OnPropertyChanged(nameof(FinalPrompt));
+        })).ToList();
+        foreach (var view in views)
+            view.SetMode(IsMouthMode);
+        return views;
+    }
+
+    /// <summary>저장된 '프롬프트에 넣기' 값. 예전 판의 의사 · 위생사 · 환자 설정을 이어받고, 없으면 팩의 처음 값.</summary>
+    private bool IncludeSetting(SlotGroup group)
+    {
+        if (_settings.IncludeGroups.TryGetValue(group.Id, out var on))
+            return on;
+        return group.Id switch
+        {
+            "dentist" => _settings.IncludeDentist,
+            "hygienist" => _settings.IncludeHygienist,
+            "patient" => _settings.IncludePatient,
+            _ => group.IncludedByDefault,
+        };
+    }
+
+    private GroupView? GroupViewOf(string id) => GroupViews.FirstOrDefault(g => g.Id == id);
+
+    /// <summary>그 묶음을 프롬프트에 넣는지(칸 구성 편집에서 숨긴 묶음은 넣지 않는다).</summary>
+    private bool IsIncluded(string id) => GroupViewOf(id) is { } g && g.IsIncluded && !g.Group.Hidden;
+
+    /// <summary>환자 묶음을 넣는지(치식 차트 · 첨부 환자 확인이 본다).</summary>
+    public bool IncludePatient => IsIncluded("patient");
+
+    /// <summary>프롬프트 조립에서 자리를 따로 정해 둔 기본 묶음. 그 밖의 묶음(사용자 · 팩에 새로 더한 묶음)은 인물 뒤에 붙는다.</summary>
+    private static readonly string[] KnownGroups = ["situation", "dentist", "hygienist", "patient", "treatment", "mouth", "camera"];
 
     /// <summary>칸 구성 편집에서 숨긴 칸이거나 숨긴 묶음의 칸인지.</summary>
     private bool IsLayoutHidden(OptionSlot slot) =>
@@ -183,6 +213,11 @@ public partial class MainWindowViewModel : ObservableObject
     private IReadOnlySet<string> VariantDrivers => _variantDrivers ??=
         Pack.Groups.SelectMany(g => g.Slots).SelectMany(d => d.Variants).Select(v => v.When.Slot).ToHashSet();
     private IReadOnlySet<string>? _variantDrivers;
+
+    /// <summary>다른 칸을 숨기게 하는 칸(예: 가운 '없음' → 가운 색상 숨김). 팩의 omitWhen.</summary>
+    private IReadOnlySet<string> OmitDrivers => _omitDrivers ??=
+        Pack.Groups.SelectMany(g => g.Slots).Select(d => d.OmitWhen?.Slot).OfType<string>().ToHashSet();
+    private IReadOnlySet<string>? _omitDrivers;
 
     /// <summary>주인공 치과의사. 기본값은 20대 후반 여성·낮은 포니테일·흰 가운+네이비 스크럽·마스크 착용.</summary>
     public IReadOnlyList<OptionSlot> DentistSlots => Groups["dentist"];
@@ -217,9 +252,6 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FinalPrompt))]
     private bool _showToothChart = true;
 
-    /// <summary>진료 내용 · 진료실 칸이 하나라도 보이는지(머리글도 같이 숨긴다).</summary>
-    public bool ShowTreatmentSection => TreatmentSlots.Any(s => s.IsVisible);
-
     /// <summary>만들 장면. false = 치과 상황(진료실 장면), true = 환자 입안(입안 클로즈업).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSceneMode), nameof(FinalPrompt), nameof(ReferenceLabel))]
@@ -237,52 +269,45 @@ public partial class MainWindowViewModel : ObservableObject
         SaveCharacter();
     }
 
-    /// <summary>환자 입안 모드에서 숨기는 카메라 칸: 입안의 '보는 방향 · 범위'와 겹친다. 환자 머리 방향 · 고개 돌림은 입안 칸으로 옮겼다(요청).</summary>
-    private static readonly string[] MouthModeHiddenCamera = ["camera.view", "camera.angle", "camera.shot"];
-
     /// <summary>
     /// 지금 모드와 치과 상황에 맞지 않는 칸을 숨긴다(숨긴 칸은 프롬프트에서도 빠진다). 고른 값은 남겨 둔다.
-    /// 치과 상황 모드: 상황표대로 숨기고 입안 칸은 모두 숨긴다.
-    /// 환자 입안 모드: 상황 · 의료진 · 겹치는 카메라 칸을 숨기고 입안 칸을 보인다.
+    /// 묶음의 mode(치과 상황 / 환자 입안 / 둘 다), 상황표(situationHides), 환자 입안에서 겹치는 칸(hiddenInMouthMode),
+    /// 칸 구성 편집에서 숨긴 칸, omitWhen 에 걸린 칸 — 모두 팩에 적힌 대로 정한다. 영상 전용 칸은 OnIsVideoKindChanged 가 맡는다.
     /// </summary>
     private void ApplySituation()
     {
         var hidden = IsMouthMode
             ? []
             : PromptLibrary.SituationHiddenSlots.GetValueOrDefault(Situation.Selected.Key) ?? [];
-        Situation.IsVisible = !IsMouthMode;
-        foreach (var slot in DentistSlots.Concat(HygienistSlots))
-            slot.IsVisible = !IsMouthMode && !hidden.Contains(slot.Id);
-        foreach (var slot in PatientSlots.Concat(TreatmentSlots))
-            slot.IsVisible = !hidden.Contains(slot.Id);
-        foreach (var slot in MouthSlots)
-            slot.IsVisible = IsMouthMode;
-        foreach (var slot in CameraSlots.Where(s => !s.VideoOnly))
-            slot.IsVisible = !(IsMouthMode && MouthModeHiddenCamera.Contains(slot.Id));
-        foreach (var slot in CustomGroups.SelectMany(g => g.Slots))
-            slot.IsVisible = !IsMouthMode;
-        foreach (var slot in AllSlots.Where(IsLayoutHidden))
+        foreach (var group in Pack.Groups)
+        {
+            var modeShown = group.Mode switch
+            {
+                GroupMode.Scene => !IsMouthMode,
+                GroupMode.Mouth => IsMouthMode,
+                _ => true,
+            };
+            foreach (var slot in Groups[group.Id].Where(s => !s.VideoOnly))
+                slot.IsVisible = modeShown && !hidden.Contains(slot.Id) && !(IsMouthMode && slot.Definition.HiddenInMouthMode);
+        }
+        foreach (var slot in AllSlots.Where(s => IsLayoutHidden(s) || IsOmitted(s)))
             slot.IsVisible = false;
-        ShowToothChart = ShowPatientGroup && !hidden.Contains(PromptLibrary.ToothChartId);
-        OnPropertyChanged(nameof(ShowTreatmentSection));
+        foreach (var view in GroupViews)
+            view.SetMode(IsMouthMode);
+        ShowToothChart = !Pack.Group("patient").Hidden && !hidden.Contains(PromptLibrary.ToothChartId);
         OnPropertyChanged(nameof(FinalPrompt));
     }
 
     // ---------- 환자 입안 ----------
 
-    [RelayCommand]
-    private void ResetMouth() => ResetGroup(MouthSlots);
-
-    /// <summary>settings.json 에 저장하는 칸(인물·진료). 카메라 구도는 매번 고른다.</summary>
+    /// <summary>
+    /// settings.json 에 저장하는 칸(카메라 구도 말고 모두, 팩 순서). 카메라 구도는 매번 고른다.
+    /// 순서가 중요하다: 상황이 먼저 칸을 숨기고, 성별이 먼저 헤어 목록을 바꾼다(랜덤 생성이 이 순서로 뽑는다).
+    /// </summary>
     private IEnumerable<OptionSlot> CharacterSlots =>
-        SituationSlots.Concat(DentistSlots).Concat(HygienistSlots).Concat(PatientSlots).Concat(TreatmentSlots).Concat(MouthSlots)
-            .Concat(CustomGroups.SelectMany(g => g.Slots));
+        Pack.Groups.Where(g => g.Id != "camera").SelectMany(g => Groups[g.Id]);
 
     private IEnumerable<OptionSlot> AllSlots => CameraSlots.Concat(CharacterSlots);
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FinalPrompt))]
-    private bool _includePatient;
 
     // ---------- 치식 차트 ----------
     // 화면 배치는 진료 차트와 같다: 환자 오른쪽이 화면 왼쪽. 위 18…11 | 21…28, 아래 48…41 | 31…38.
@@ -353,26 +378,6 @@ public partial class MainWindowViewModel : ObservableObject
     private string ToothChartSentence() =>
         DentalChart.BuildSentence(AllTeeth.OrderBy(t => t.Number).Select(t => (t.Number, t.Condition)));
 
-    partial void OnIncludePatientChanged(bool value) => SaveCharacter();
-
-    [RelayCommand]
-    private void ResetPatient() => ResetGroup(PatientSlots);
-
-    [RelayCommand]
-    private void ResetTreatment() => ResetGroup(TreatmentSlots);
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FinalPrompt))]
-    private bool _includeDentist;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FinalPrompt))]
-    private bool _includeHygienist;
-
-    partial void OnIncludeDentistChanged(bool value) => SaveCharacter();
-
-    partial void OnIncludeHygienistChanged(bool value) => SaveCharacter();
-
     /// <summary>
     /// 다른 칸에 따라 바뀌는 목록을 맞춘다(팩의 variants). 남성을 고르면 헤어 목록도 남성용으로 바뀌어,
     /// 여성 헤어가 남은 채 모순된 프롬프트가 나가지 않는다.
@@ -402,22 +407,19 @@ public partial class MainWindowViewModel : ObservableObject
 
     private void SaveCharacter()
     {
-        _settings.IncludeDentist = IncludeDentist;
-        _settings.IncludeHygienist = IncludeHygienist;
-        _settings.IncludePatient = IncludePatient;
+        if (_bulkPicking)
+            return; // 랜덤 조합을 고르는 중엔 값이 끝나면 되돌아가니 저장하지 않는다.
         _settings.MouthMode = IsMouthMode;
-        foreach (var group in CustomGroups)
+        foreach (var group in GroupViews.Where(g => g.HasToggle))
             _settings.IncludeGroups[group.Id] = group.IsIncluded;
+        // 예전 판으로 돌아가도 이어지게 옛 칸에도 적어 둔다.
+        _settings.IncludeDentist = GroupViewOf("dentist")?.IsIncluded ?? _settings.IncludeDentist;
+        _settings.IncludeHygienist = GroupViewOf("hygienist")?.IsIncluded ?? _settings.IncludeHygienist;
+        _settings.IncludePatient = GroupViewOf("patient")?.IsIncluded ?? _settings.IncludePatient;
         foreach (var slot in CharacterSlots)
             _settings.SlotSelections[slot.Id] = slot.Selected.Key;
         _settings.Save();
     }
-
-    [RelayCommand]
-    private void ResetDentist() => ResetGroup(DentistSlots);
-
-    [RelayCommand]
-    private void ResetHygienist() => ResetGroup(HygienistSlots);
 
     // ---------- 카메라 구도 ----------
 
@@ -501,9 +503,6 @@ public partial class MainWindowViewModel : ObservableObject
             s.RefreshThumbnail();
     }
 
-    [RelayCommand]
-    private void ResetCamera() => ResetGroup(CameraSlots);
-
     /// <summary>프롬프트에 붙일 인물·카메라 문장. 인물이 먼저, 카메라가 뒤.</summary>
     private IEnumerable<string> OptionSentences()
     {
@@ -512,7 +511,7 @@ public partial class MainWindowViewModel : ObservableObject
         // 입안 범위는 상황 바로 뒤에 둔다: 화면에 어디까지 들어오는지가 가장 먼저 정해져야 한다.
         foreach (var slot in SituationSlots.Concat(MouthSlots).Concat(TreatmentSlots).Where(s => s.IsVisible))
             yield return slot.PromptText;
-        if (IncludePatient && ShowPatientGroup)
+        if (IncludePatient)
         {
             if (ShowToothChart)
                 yield return ToothChartSentence();
@@ -529,17 +528,17 @@ public partial class MainWindowViewModel : ObservableObject
             // 의사는 몸통이 보이니 가운·스크럽만 남기고(팩의 keepWhenFacesHidden), 위생사는 손만 나오니 전부 뺀다.
             // 가운을 안 입으면 가운 색상, 첨부 이미지의 환자를 쓰면 헤어·옷 문장은 모순이라 뺀다(팩의 omitWhen).
             var facesHidden = StaffFacesHidden;
-            if (IncludeDentist && !IsMouthMode)
+            if (IsIncluded("dentist") && !IsMouthMode)
                 foreach (var text in SlotSentences(DentistSlots, facesHidden))
                     yield return text;
-            if (IncludeHygienist && !IsMouthMode)
+            if (IsIncluded("hygienist") && !IsMouthMode)
                 foreach (var text in SlotSentences(HygienistSlots, facesHidden))
                     yield return text;
             if (IncludePatient)
                 foreach (var text in SlotSentences(PatientSlots, facesHidden: false))
                     yield return text;
-            // 사용자 묶음(보호자 등)은 인물 뒤에 붙는다. 칸은 치과 상황 장면에서만 보인다.
-            foreach (var group in CustomGroups.Where(g => g.IsIncluded))
+            // 사용자 묶음(보호자 등)과 팩에 새로 더한 묶음은 인물 뒤에 붙는다(보이는 칸만).
+            foreach (var group in GroupViews.Where(g => !KnownGroups.Contains(g.Id) && g.IsIncluded && !g.Group.Hidden))
                 foreach (var text in SlotSentences(group.Slots, facesHidden: false))
                     yield return text;
         }
@@ -581,6 +580,35 @@ public partial class MainWindowViewModel : ObservableObject
     {
         _settings.SettingsPanelOpen = value;
         _settings.Save();
+        OnPropertyChanged(nameof(SettingsPanelMenuText));
+    }
+
+    // ---------- 타이틀바 ☰ 메뉴 ----------
+    // 편집 버튼들이 왼쪽 패널 맨 아래에 있어 한참 내려야 하므로(요청) ☰ 에서 바로 연다.
+
+    /// <summary>☰ 메뉴가 열려 있는지.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMainMenuClosed))]
+    private bool _isMainMenuOpen;
+
+    /// <summary>메뉴가 열린 동안 ☰ 를 누르면 바깥 클릭으로 닫힌 뒤 다시 열리지 않게, 그동안은 ☰ 가 클릭을 받지 않는다.</summary>
+    public bool IsMainMenuClosed => !IsMainMenuOpen;
+
+    public string SettingsPanelMenuText => IsSettingsPanelOpen ? "왼쪽 설정 패널 접기" : "왼쪽 설정 패널 펴기";
+
+    /// <summary>☰ 메뉴 항목: 메뉴를 닫고 그 일을 한다.</summary>
+    [RelayCommand]
+    private void RunMenu(string? what)
+    {
+        IsMainMenuOpen = false;
+        switch (what)
+        {
+            case "panel": IsSettingsPanelOpen = !IsSettingsPanelOpen; break;
+            case "layout": EditLayout(); break;
+            case "lists": EditLists(null); break;
+            case "pack": OpenPromptPack(); break;
+            case "sites": OpenSiteSettings(); break;
+        }
     }
 
     /// <summary>아래 결과 줄을 펼쳤는지. 접으면 머리글만 남고 브라우저가 넓어진다.</summary>

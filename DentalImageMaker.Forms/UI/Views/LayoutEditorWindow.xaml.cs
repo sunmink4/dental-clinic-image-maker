@@ -52,12 +52,22 @@ public partial class LayoutEditorWindow
     private void OnGroupSelected(object sender, SelectionChangedEventArgs e)
     {
         var group = SelectedGroup;
-        SlotList.ItemsSource = group?.Slots;
+        SlotList.ItemsSource = group is null ? null : SlotView(group);
         SlotList.SelectedIndex = group is { Slots.Count: > 0 } ? 0 : -1;
         UpdateDetail();
     }
 
     private void OnSlotSelected(object sender, SelectionChangedEventArgs e) => UpdateDetail();
+
+    /// <summary>칸 목록을 하위 묶음(복장 등)끼리 모아 보인다. 하위 묶음을 고치면 바로 다시 모인다.</summary>
+    private static System.Windows.Data.ListCollectionView SlotView(LayoutGroupItem group)
+    {
+        var view = new System.Windows.Data.ListCollectionView(group.Slots);
+        view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(LayoutSlotItem.Section)));
+        view.IsLiveGrouping = true;
+        view.LiveGroupingProperties.Add(nameof(LayoutSlotItem.Section));
+        return view;
+    }
 
     private void UpdateDetail()
     {
@@ -67,9 +77,19 @@ public partial class LayoutEditorWindow
         GroupDetail.Visibility = group?.IsCustom == true ? Visibility.Visible : Visibility.Collapsed;
         SlotDetail.DataContext = slot;
         SlotDetail.Visibility = slot?.IsCustom == true ? Visibility.Visible : Visibility.Collapsed;
+        // 목록을 먼저 바꾸고 칸을 건다(반대로 하면 목록이 바뀌며 적힌 하위 묶음이 지워질 수 있다).
+        _fillingSections = true;
+        SectionBox.ItemsSource = new[] { "(하위 묶음 고르기)", "(하위 묶음 없음)" }
+            .Concat(group?.Slots.Select(s => s.Section).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct() ?? []).ToList();
+        SectionBox.SelectedIndex = 0;
+        _fillingSections = false;
+        SectionDetail.DataContext = slot;
+        SectionDetail.Visibility = slot is null ? Visibility.Collapsed : Visibility.Visible;
         EditOptionsButton.IsEnabled = slot is not null;
         RemoveGroupButton.IsEnabled = group?.IsCustom == true;
         RemoveSlotButton.IsEnabled = slot?.IsCustom == true;
+        AddSectionButton.IsEnabled = slot is not null;
+        RemoveSectionButton.IsEnabled = !string.IsNullOrWhiteSpace(slot?.Section);
 
         var lines = new List<string>();
         if (group is { IsCustom: false })
@@ -134,6 +154,71 @@ public partial class LayoutEditorWindow
         Message.Text = "칸 이름을 적고 '이 칸의 선택지 편집…'으로 선택지를 채우세요.";
     }
 
+    private bool _fillingSections;
+
+    /// <summary>오른쪽 목록에서 이미 있는 하위 묶음을 고르면 지금 칸을 거기에 넣는다.</summary>
+    private void OnSectionPicked(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingSections || SelectedSlot is not { } slot || SectionBox.SelectedIndex <= 0)
+            return;
+        slot.Section = SectionBox.SelectedIndex == 1 ? "" : (string)SectionBox.SelectedItem;
+        ReselectLater(slot, focusName: false);
+    }
+
+    /// <summary>Enter 로 이름을 바로 반영한다(다시 모인다).</summary>
+    private void OnSectionKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter)
+            return;
+        var keep = SelectedSlot;
+        SectionText.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+        if (keep is not null)
+            ReselectLater(keep, focusName: false);
+    }
+
+    /// <summary>
+    /// 하위 묶음을 바꾸면 목록이 다시 모이며(라이브 그룹) 선택이 풀린다. 다시 모인 뒤에 그 칸을 다시 고른다.
+    /// </summary>
+    private void ReselectLater(LayoutSlotItem slot, bool focusName)
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        {
+            SlotList.SelectedItem = slot;
+            SlotList.ScrollIntoView(slot);
+            UpdateDetail();
+            if (focusName)
+            {
+                SectionText.Focus();
+                SectionText.SelectAll();
+            }
+        });
+    }
+
+    /// <summary>고른 칸을 새 하위 묶음에 넣고 이름 칸에 커서를 둔다(이름을 고친 뒤 다른 칸도 그 이름을 고르면 같이 모인다).</summary>
+    private void OnAddSectionClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedGroup is not { } group || SelectedSlot is not { } slot)
+            return;
+        var used = group.Slots.Select(s => s.Section).ToHashSet();
+        var name = Enumerable.Range(1, 99).Select(n => n == 1 ? "새 하위 묶음" : $"새 하위 묶음 {n}").First(n => !used.Contains(n));
+        slot.Section = name;
+        ReselectLater(slot, focusName: true);
+        Message.Text = $"'{slot.Title}' 칸을 '{name}' 에 넣었습니다. 오른쪽 '하위 묶음'에서 이름을 고치세요(다른 칸도 그 이름을 고르면 같은 하위 묶음에 모입니다).";
+    }
+
+    /// <summary>고른 칸이 속한 하위 묶음을 없앤다. 그 안의 칸은 모두 하위 묶음 없이 묶음 바로 아래로 돌아간다.</summary>
+    private void OnRemoveSectionClick(object sender, RoutedEventArgs e)
+    {
+        if (SelectedGroup is not { } group || SelectedSlot is not { } slot || string.IsNullOrWhiteSpace(slot.Section))
+            return;
+        var name = slot.Section;
+        var members = group.Slots.Where(s => s.Section == name).ToList();
+        foreach (var s in members)
+            s.Section = "";
+        ReselectLater(slot, focusName: false);
+        Message.Text = $"'{name}' 하위 묶음을 없앴습니다. 칸 {members.Count}개는 묶음 바로 아래로 돌아갑니다. 저장하면 반영됩니다.";
+    }
+
     private void OnRemoveSlotClick(object sender, RoutedEventArgs e)
     {
         if (SelectedGroup is not { } group || SelectedSlot is not { IsCustom: true } slot)
@@ -153,7 +238,10 @@ public partial class LayoutEditorWindow
             foreach (var s in g.Slots.Where(s => s.IsCustom).ToList())
                 g.Slots.Remove(s);
             foreach (var s in g.Slots)
+            {
                 s.IsShown = true;
+                s.Section = s.PackSection;
+            }
         }
         GroupList.Items.Refresh();
         GroupList.SelectedIndex = 0;

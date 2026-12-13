@@ -48,7 +48,21 @@ public partial class OptionSlot : ObservableObject
 
     public bool IsSet => !string.IsNullOrEmpty(Selected.Text);
 
-    public ImageSource? Thumbnail => ExampleStore.Load(Selected.Key, 120);
+    /// <summary>
+    /// 칸 버튼의 작은 그림. 고른 키마다 한 번만 읽어 둔다(랜덤 생성은 한 장마다 칸 값을 바꿨다 되돌리므로,
+    /// 매번 그림을 다시 디코드하면 화면이 멈춘다). 예제를 바꾸면 RefreshThumbnail 이 비운다.
+    /// </summary>
+    public ImageSource? Thumbnail
+    {
+        get
+        {
+            if (!_thumbnails.TryGetValue(Selected.Key, out var image))
+                _thumbnails[Selected.Key] = image = ExampleStore.Load(Selected.Key, 120);
+            return image;
+        }
+    }
+
+    private readonly Dictionary<string, ImageSource?> _thumbnails = [];
 
     /// <summary>프롬프트에 붙일 문장. {who} 를 주어로 바꾼다.</summary>
     public string PromptText => Selected.Text.Replace("{who}", Subject);
@@ -77,7 +91,42 @@ public partial class OptionSlot : ObservableObject
     }
 
     /// <summary>예제를 바꾼 뒤 썸네일을 다시 읽게 한다.</summary>
-    public void RefreshThumbnail() => OnPropertyChanged(nameof(Thumbnail));
+    public void RefreshThumbnail()
+    {
+        _thumbnails.Clear();
+        OnPropertyChanged(nameof(Thumbnail));
+    }
+}
+
+/// <summary>
+/// 묶음 안의 하위 묶음(예: 치과의사 → 복장). Title 이 비면 소제목 없이 칸만 보인다.
+/// 칸 버튼이 이 하위 묶음을 DataContext 로 보므로 선택 창 명령을 넘겨받아 둔다(CustomGroupView 와 같다).
+/// </summary>
+public sealed class SlotSection : ObservableObject
+{
+    public SlotSection(string title, IReadOnlyList<OptionSlot> slots, CommunityToolkit.Mvvm.Input.IRelayCommand<OptionSlot> pickOption)
+    {
+        Title = title;
+        Slots = slots;
+        PickOptionCommand = pickOption;
+        foreach (var slot in slots)
+            slot.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(OptionSlot.IsVisible))
+                    OnPropertyChanged(nameof(ShowTitle));
+            };
+    }
+
+    public CommunityToolkit.Mvvm.Input.IRelayCommand<OptionSlot> PickOptionCommand { get; }
+    public string Title { get; }
+    public IReadOnlyList<OptionSlot> Slots { get; }
+
+    /// <summary>소제목을 보일지: 이름이 있고 보이는 칸이 하나라도 있을 때(상황 · 칸 구성으로 다 숨으면 소제목도 숨긴다).</summary>
+    public bool ShowTitle => !string.IsNullOrEmpty(Title) && Slots.Any(s => s.IsVisible);
+
+    /// <summary>칸을 처음 나온 순서대로 하위 묶음(팩의 section · 칸 구성 편집)끼리 모은다.</summary>
+    public static IReadOnlyList<SlotSection> Build(IReadOnlyList<OptionSlot> slots, CommunityToolkit.Mvvm.Input.IRelayCommand<OptionSlot> pickOption) =>
+        slots.GroupBy(s => s.Definition.Section).Select(g => new SlotSection(g.Key, g.ToList(), pickOption)).ToList();
 }
 
 /// <summary>선택 창의 카드 하나.</summary>

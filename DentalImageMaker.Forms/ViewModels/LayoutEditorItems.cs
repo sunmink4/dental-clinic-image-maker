@@ -40,10 +40,17 @@ public partial class LayoutGroupItem : ObservableObject
 }
 
 /// <summary>칸 구성 편집 창의 칸 하나. 기본 칸은 숨기기만, 내가 만든 칸은 이름을 고치고 지울 수 있다.</summary>
-public partial class LayoutSlotItem(string id, string title, bool isCustom, bool isShown) : ObservableObject
+public partial class LayoutSlotItem(string id, string title, bool isCustom, bool isShown, string section = "", string packSection = "") : ObservableObject
 {
     public string Id { get; } = id;
     public bool IsCustom { get; } = isCustom;
+
+    /// <summary>팩에 적힌 하위 묶음. 이것과 같으면 저장하지 않는다.</summary>
+    public string PackSection { get; } = packSection;
+
+    /// <summary>하위 묶음 이름(예: 복장). 비우면 하위 묶음 없이 묶음 바로 아래에 보인다. 칸 목록은 이 값으로 모아 보인다.</summary>
+    [ObservableProperty]
+    private string _section = section;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayTitle))]
@@ -65,7 +72,7 @@ public static class LayoutEditorModel
         {
             var item = new LayoutGroupItem(g.Id, g.Title, g.Subject, g.IsCustom, !g.Hidden);
             foreach (var d in g.Slots)
-                item.Slots.Add(new LayoutSlotItem(d.Id, d.Title, d.IsCustom, !d.Hidden));
+                item.Slots.Add(new LayoutSlotItem(d.Id, d.Title, d.IsCustom, !d.Hidden, d.Section, d.PackSection));
             result.Add(item);
         }
         return result;
@@ -85,6 +92,9 @@ public static class LayoutEditorModel
             {
                 if (!s.IsShown)
                     layout.HiddenSlots.Add(s.Id);
+                var section = (s.Section ?? "").Trim();
+                if (section != s.PackSection)
+                    layout.SlotSections[s.Id] = section;
                 if (s.IsCustom)
                     layout.CustomSlots.Add(new CustomSlot { Id = s.Id, Group = g.Id, Title = s.Title.Trim() });
             }

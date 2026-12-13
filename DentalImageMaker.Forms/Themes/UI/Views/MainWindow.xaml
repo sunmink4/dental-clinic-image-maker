@@ -193,6 +193,174 @@
         </Setter>
     </Style>
 
+    <!--  하위 묶음(팩의 section · 칸 구성 편집, 예: 치과의사 → 복장)마다 소제목을 달고 그 아래 칸을 놓는다. 항목은 SlotSection.  -->
+    <Style x:Key="SectionedSlotList" TargetType="ItemsControl">
+        <Setter Property="ItemTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,4,0,4"
+                            FontSize="11"
+                            FontWeight="SemiBold"
+                            Foreground="#C8C8C8"
+                            Text="{Binding Title, StringFormat='▸ {0}'}"
+                            Visibility="{Binding ShowTitle, Converter={StaticResource BoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Slots}" Style="{StaticResource SlotList}" />
+                    </StackPanel>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  치식 차트(팩의 extra: "toothChart" 인 묶음 아래). DataContext 는 MainWindowViewModel.  -->
+    <DataTemplate x:Key="ToothChartTemplate">
+                    <!--  치식 차트: 치아를 눌러 고른 뒤 상태 칩을 누른다. settings.json 에 저장된다.  -->
+                    <StackPanel IsEnabled="{Binding IncludePatient}" Visibility="{Binding ShowToothChart, Converter={StaticResource BoolToVis}}">
+                        <DockPanel Margin="0,10,0,4">
+                            <Button
+                                Width="76"
+                                Height="22"
+                                Command="{Binding ClearToothChartCommand}"
+                                Content="차트 비우기"
+                                DockPanel.Dock="Right"
+                                FontSize="11"
+                                Style="{StaticResource SecondaryButtonStyle}" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="#CCCCCC"
+                                Text="치식 차트 (FDI · 화면 왼쪽 = 환자 오른쪽)" />
+                        </DockPanel>
+                        <Viewbox
+                            MaxWidth="408"
+                            HorizontalAlignment="Left"
+                            Stretch="Uniform"
+                            StretchDirection="DownOnly">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="9" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="9" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ItemsControl
+                                    ItemTemplate="{StaticResource ToothTemplate}"
+                                    ItemsPanel="{StaticResource ToothRow}"
+                                    ItemsSource="{Binding UpperRightTeeth}" />
+                                <ItemsControl
+                                    Grid.Column="2"
+                                    ItemTemplate="{StaticResource ToothTemplate}"
+                                    ItemsPanel="{StaticResource ToothRow}"
+                                    ItemsSource="{Binding UpperLeftTeeth}" />
+                                <ItemsControl
+                                    Grid.Row="2"
+                                    ItemTemplate="{StaticResource ToothTemplate}"
+                                    ItemsPanel="{StaticResource ToothRow}"
+                                    ItemsSource="{Binding LowerRightTeeth}" />
+                                <ItemsControl
+                                    Grid.Row="2"
+                                    Grid.Column="2"
+                                    ItemTemplate="{StaticResource ToothTemplate}"
+                                    ItemsPanel="{StaticResource ToothRow}"
+                                    ItemsSource="{Binding LowerLeftTeeth}" />
+                                <Border
+                                    Grid.RowSpan="3"
+                                    Grid.Column="1"
+                                    Width="1"
+                                    Background="#777777" />
+                                <Border
+                                    Grid.Row="1"
+                                    Grid.ColumnSpan="3"
+                                    Height="1"
+                                    Background="#777777" />
+                            </Grid>
+                        </Viewbox>
+                        <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding ToothConditions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Height="22"
+                                        Padding="6,0"
+                                        Command="{Binding DataContext.ApplyToothConditionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                        FontSize="11"
+                                        Style="{StaticResource ChipButton}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Border
+                                                Width="10"
+                                                Height="10"
+                                                Margin="0,0,4,0"
+                                                Background="{Binding Color}"
+                                                BorderBrush="#888888"
+                                                BorderThickness="1"
+                                                CornerRadius="2" />
+                                            <TextBlock Text="{Binding Name}" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Style="{StaticResource HintText}" Text="{Binding ToothChartSummary}" />
+                    </StackPanel>
+    </DataTemplate>
+
+    <!--
+        묶음 하나(GroupView): 머리글(+도움말) · 프롬프트에 넣기 · 초기화 · 하위 묶음별 칸 · 아래 설명 · 치식 차트.
+        무엇을 보일지는 모두 팩의 묶음 속성(header · hint · toggle · reset · footer · extra · mode)에서 온다.
+    -->
+    <DataTemplate x:Key="GroupTemplate">
+        <StackPanel Visibility="{Binding IsShown, Converter={StaticResource BoolToVis}}">
+            <DockPanel Margin="0,14,0,0">
+                <Button
+                    Width="60"
+                    Height="22"
+                    Command="{Binding ResetCommand}"
+                    Content="초기화"
+                    DockPanel.Dock="Right"
+                    FontSize="11"
+                    Style="{StaticResource SecondaryButtonStyle}"
+                    Visibility="{Binding HasReset, Converter={StaticResource BoolToVis}}" />
+                <CheckBox
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center"
+                    Content="프롬프트에 넣기"
+                    DockPanel.Dock="Right"
+                    IsChecked="{Binding IsIncluded}"
+                    Style="{StaticResource DarkCheck}"
+                    Visibility="{Binding HasToggle, Converter={StaticResource BoolToVis}}" />
+                <TextBlock
+                    Margin="0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SectionLabel}"
+                    Text="{Binding Header}"
+                    ToolTip="{Binding Hint}" />
+            </DockPanel>
+            <ItemsControl
+                Margin="0,4,0,0"
+                IsEnabled="{Binding IsIncluded}"
+                ItemsSource="{Binding Sections}"
+                Style="{StaticResource SectionedSlotList}" />
+            <TextBlock
+                Style="{StaticResource HintText}"
+                Text="{Binding Footer}"
+                Visibility="{Binding HasFooter, Converter={StaticResource BoolToVis}}" />
+            <ContentControl
+                Content="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                ContentTemplate="{StaticResource ToothChartTemplate}"
+                Visibility="{Binding HasToothChart, Converter={StaticResource BoolToVis}}" />
+        </StackPanel>
+    </DataTemplate>
+
     <Style
         x:Key="MultiLineBox"
         BasedOn="{StaticResource DarkTextBoxStyle}"
@@ -212,16 +380,18 @@
         <Setter Property="MinWidth" Value="1000" />
         <Setter Property="MinHeight" Value="640" />
 
-        <!--  타이틀바 왼쪽: 왼쪽 상세 설정 패널 접기/펴기.  -->
+        <!--  타이틀바 왼쪽 ☰: 메뉴(왼쪽 패널 접기/펴기 · 칸 구성 편집 · 선택지 목록 편집 · 팩 · 선택자 설정).  -->
         <Setter Property="TitleBarLeftContent">
             <Setter.Value>
+                <Grid>
                 <ToggleButton
                     Width="32"
                     Height="26"
                     Margin="6,0,0,0"
                     Content="☰"
-                    IsChecked="{Binding IsSettingsPanelOpen, Mode=TwoWay}"
-                    ToolTip="왼쪽 상세 설정 접기 / 펴기"
+                    IsChecked="{Binding IsMainMenuOpen, Mode=TwoWay}"
+                    IsHitTestVisible="{Binding IsMainMenuClosed}"
+                    ToolTip="메뉴: 왼쪽 설정 패널 접기/펴기, 칸 구성 · 선택지 목록 편집"
                     WindowChrome.IsHitTestVisibleInChrome="True">
                     <ToggleButton.Template>
                         <ControlTemplate TargetType="ToggleButton">
@@ -239,6 +409,50 @@
                         </ControlTemplate>
                     </ToggleButton.Template>
                 </ToggleButton>
+                <Popup
+                    AllowsTransparency="True"
+                    IsOpen="{Binding IsMainMenuOpen, Mode=TwoWay}"
+                    Placement="Bottom"
+                    StaysOpen="False">
+                    <Border
+                        MinWidth="200"
+                        Margin="6,2,0,0"
+                        Padding="0,4"
+                        Background="#2D2D2D"
+                        BorderBrush="#3C3C3C"
+                        BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel.Resources>
+                                <Style TargetType="Button">
+                                    <Setter Property="Command" Value="{Binding RunMenuCommand}" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Padding="14,7" Background="Transparent">
+                                                    <ContentPresenter TextElement.FontSize="13" TextElement.Foreground="White" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#3C3C3C" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </StackPanel.Resources>
+                            <Button CommandParameter="panel" Content="{Binding SettingsPanelMenuText}" />
+                            <Border Height="1" Margin="8,4" Background="#3C3C3C" />
+                            <Button CommandParameter="layout" Content="칸 구성 편집…" ToolTip="묶음 · 칸 · 하위 묶음(복장 등)을 보이고 숨기거나 새로 만든다" />
+                            <Button CommandParameter="lists" Content="선택지 목록 편집…" ToolTip="칸의 선택지를 더하고 빼거나 고친다" />
+                            <Border Height="1" Margin="8,4" Background="#3C3C3C" />
+                            <Button CommandParameter="pack" Content="프롬프트 팩 열기" />
+                            <Button CommandParameter="sites" Content="선택자 설정 열기" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+                </Grid>
             </Setter.Value>
         </Setter>
 
@@ -470,37 +684,8 @@
                                         Style="{StaticResource DarkRadio}" />
                                 </StackPanel>
 
-                                <StackPanel Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Style="{StaticResource SectionLabel}" Text="치과 상황" />
-                                    <ItemsControl
-                                        Margin="0,4,0,0"
-                                        ItemsSource="{Binding SituationSlots}"
-                                        Style="{StaticResource SlotList}" />
-                                    <TextBlock Style="{StaticResource HintText}" Text="상황을 고르면 그 장면에 맞지 않는 칸(치료 종류·치식 차트 등)은 숨겨지고 프롬프트에서도 빠진다." />
-                                </StackPanel>
-
-                                <StackPanel Visibility="{Binding IsMouthMode, Converter={StaticResource BoolToVis}}">
-                                    <DockPanel Margin="0,14,0,0">
-                                        <Button
-                                            Width="60"
-                                            Height="22"
-                                            Command="{Binding ResetMouthCommand}"
-                                            Content="초기화"
-                                            DockPanel.Dock="Right"
-                                            FontSize="11"
-                                            Style="{StaticResource SecondaryButtonStyle}" />
-                                        <TextBlock
-                                            Margin="0"
-                                            VerticalAlignment="Center"
-                                            Style="{StaticResource SectionLabel}"
-                                            Text="환자 입안" />
-                                    </DockPanel>
-                                    <ItemsControl
-                                        Margin="0,4,0,0"
-                                        ItemsSource="{Binding MouthSlots}"
-                                        Style="{StaticResource SlotList}" />
-                                    <TextBlock Style="{StaticResource HintText}" Text="입안 클로즈업을 만든다. 치과의사·위생사와 카메라의 시점·앵글·샷 크기는 숨겨진다. 치료 부위가 잘 보이게 하려면 '볼 당김'을 고른다(손은 '손·기구'에서 고른다). 코~턱처럼 눈이 화면 밖인 범위는 환자 외모 문장도 뺀다." />
-                                </StackPanel>
+                                <!--  위쪽 묶음(팩의 top: 치과 상황 / 환자 입안). 지금 장면에 맞는 쪽만 보인다.  -->
+                                <ItemsControl ItemTemplate="{StaticResource GroupTemplate}" ItemsSource="{Binding TopGroups}" />
 
                                 <DockPanel Margin="0,14,0,6">
                                     <Button
@@ -592,280 +777,8 @@
                                     </StackPanel>
                                 </Grid>
 
-                                <!--  등장인물: 고른 값은 settings.json 에 저장돼 다음 실행에도 같은 주인공으로 시작한다. 칸 구성 편집에서 숨긴 묶음은 통째로 숨긴다.  -->
-                                <StackPanel Visibility="{Binding ShowDentistGroup, Converter={StaticResource BoolToVis}}">
-                                <DockPanel Margin="0,14,0,0" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
-                                    <Button
-                                        Width="60"
-                                        Height="22"
-                                        Command="{Binding ResetDentistCommand}"
-                                        Content="초기화"
-                                        DockPanel.Dock="Right"
-                                        FontSize="11"
-                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                    <CheckBox
-                                        Margin="0,0,10,0"
-                                        VerticalAlignment="Center"
-                                        Content="프롬프트에 넣기"
-                                        DockPanel.Dock="Right"
-                                        IsChecked="{Binding IncludeDentist}"
-                                        Style="{StaticResource DarkCheck}" />
-                                    <TextBlock
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource SectionLabel}"
-                                        Text="치과의사 (주인공)"
-                                        ToolTip="기본값: 20대 후반 여성, 낮은 포니테일, 흰 가운 + 네이비 스크럽, 마스크 착용" />
-                                </DockPanel>
-                                <ItemsControl
-                                    Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,4,0,0"
-                                    IsEnabled="{Binding IncludeDentist}"
-                                    ItemsSource="{Binding DentistSlots}"
-                                    Style="{StaticResource SlotList}" />
-                                </StackPanel>
-
-                                <StackPanel Visibility="{Binding ShowHygienistGroup, Converter={StaticResource BoolToVis}}">
-                                <DockPanel Margin="0,14,0,0" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
-                                    <Button
-                                        Width="60"
-                                        Height="22"
-                                        Command="{Binding ResetHygienistCommand}"
-                                        Content="초기화"
-                                        DockPanel.Dock="Right"
-                                        FontSize="11"
-                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                    <CheckBox
-                                        Margin="0,0,10,0"
-                                        VerticalAlignment="Center"
-                                        Content="프롬프트에 넣기"
-                                        DockPanel.Dock="Right"
-                                        IsChecked="{Binding IncludeHygienist}"
-                                        Style="{StaticResource DarkCheck}" />
-                                    <TextBlock
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource SectionLabel}"
-                                        Text="치과위생사"
-                                        ToolTip="위생사가 나오는 장면에서만 켠다" />
-                                </DockPanel>
-                                <ItemsControl
-                                    Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,4,0,0"
-                                    IsEnabled="{Binding IncludeHygienist}"
-                                    ItemsSource="{Binding HygienistSlots}"
-                                    Style="{StaticResource SlotList}" />
-                                </StackPanel>
-
-                                <StackPanel Visibility="{Binding ShowPatientGroup, Converter={StaticResource BoolToVis}}">
-                                <DockPanel Margin="0,14,0,0">
-                                    <Button
-                                        Width="60"
-                                        Height="22"
-                                        Command="{Binding ResetPatientCommand}"
-                                        Content="초기화"
-                                        DockPanel.Dock="Right"
-                                        FontSize="11"
-                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                    <CheckBox
-                                        Margin="0,0,10,0"
-                                        VerticalAlignment="Center"
-                                        Content="프롬프트에 넣기"
-                                        DockPanel.Dock="Right"
-                                        IsChecked="{Binding IncludePatient}"
-                                        Style="{StaticResource DarkCheck}" />
-                                    <TextBlock
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource SectionLabel}"
-                                        Text="환자"
-                                        ToolTip="고른 칸만 프롬프트에 붙는다. 입안 클로즈업에서는 성별·나이만 붙는다." />
-                                </DockPanel>
-                                <ItemsControl
-                                    Margin="0,4,0,0"
-                                    IsEnabled="{Binding IncludePatient}"
-                                    ItemsSource="{Binding PatientSlots}"
-                                    Style="{StaticResource SlotList}" />
-
-                                <!--  치식 차트: 치아를 눌러 고른 뒤 상태 칩을 누른다. settings.json 에 저장된다.  -->
-                                <StackPanel IsEnabled="{Binding IncludePatient}" Visibility="{Binding ShowToothChart, Converter={StaticResource BoolToVis}}">
-                                    <DockPanel Margin="0,10,0,4">
-                                        <Button
-                                            Width="76"
-                                            Height="22"
-                                            Command="{Binding ClearToothChartCommand}"
-                                            Content="차트 비우기"
-                                            DockPanel.Dock="Right"
-                                            FontSize="11"
-                                            Style="{StaticResource SecondaryButtonStyle}" />
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="#CCCCCC"
-                                            Text="치식 차트 (FDI · 화면 왼쪽 = 환자 오른쪽)" />
-                                    </DockPanel>
-                                    <Viewbox
-                                        MaxWidth="408"
-                                        HorizontalAlignment="Left"
-                                        Stretch="Uniform"
-                                        StretchDirection="DownOnly">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="9" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="9" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <ItemsControl
-                                                ItemTemplate="{StaticResource ToothTemplate}"
-                                                ItemsPanel="{StaticResource ToothRow}"
-                                                ItemsSource="{Binding UpperRightTeeth}" />
-                                            <ItemsControl
-                                                Grid.Column="2"
-                                                ItemTemplate="{StaticResource ToothTemplate}"
-                                                ItemsPanel="{StaticResource ToothRow}"
-                                                ItemsSource="{Binding UpperLeftTeeth}" />
-                                            <ItemsControl
-                                                Grid.Row="2"
-                                                ItemTemplate="{StaticResource ToothTemplate}"
-                                                ItemsPanel="{StaticResource ToothRow}"
-                                                ItemsSource="{Binding LowerRightTeeth}" />
-                                            <ItemsControl
-                                                Grid.Row="2"
-                                                Grid.Column="2"
-                                                ItemTemplate="{StaticResource ToothTemplate}"
-                                                ItemsPanel="{StaticResource ToothRow}"
-                                                ItemsSource="{Binding LowerLeftTeeth}" />
-                                            <Border
-                                                Grid.RowSpan="3"
-                                                Grid.Column="1"
-                                                Width="1"
-                                                Background="#777777" />
-                                            <Border
-                                                Grid.Row="1"
-                                                Grid.ColumnSpan="3"
-                                                Height="1"
-                                                Background="#777777" />
-                                        </Grid>
-                                    </Viewbox>
-                                    <ItemsControl Margin="0,8,0,0" ItemsSource="{Binding ToothConditions}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button
-                                                    Height="22"
-                                                    Padding="6,0"
-                                                    Command="{Binding DataContext.ApplyToothConditionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}"
-                                                    FontSize="11"
-                                                    Style="{StaticResource ChipButton}">
-                                                    <StackPanel Orientation="Horizontal">
-                                                        <Border
-                                                            Width="10"
-                                                            Height="10"
-                                                            Margin="0,0,4,0"
-                                                            Background="{Binding Color}"
-                                                            BorderBrush="#888888"
-                                                            BorderThickness="1"
-                                                            CornerRadius="2" />
-                                                        <TextBlock Text="{Binding Name}" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <TextBlock Style="{StaticResource HintText}" Text="{Binding ToothChartSummary}" />
-                                </StackPanel>
-                                </StackPanel>
-
-                                <!--  칸 구성 편집에서 만든 묶음(보호자 등). 치과 상황 장면에서만 보인다.  -->
-                                <ItemsControl ItemsSource="{Binding CustomGroups}" Visibility="{Binding IsSceneMode, Converter={StaticResource BoolToVis}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <StackPanel>
-                                                <DockPanel Margin="0,14,0,0">
-                                                    <Button
-                                                        Width="60"
-                                                        Height="22"
-                                                        Command="{Binding ResetCommand}"
-                                                        Content="초기화"
-                                                        DockPanel.Dock="Right"
-                                                        FontSize="11"
-                                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                                    <CheckBox
-                                                        Margin="0,0,10,0"
-                                                        VerticalAlignment="Center"
-                                                        Content="프롬프트에 넣기"
-                                                        DockPanel.Dock="Right"
-                                                        IsChecked="{Binding IsIncluded}"
-                                                        Style="{StaticResource DarkCheck}" />
-                                                    <TextBlock
-                                                        Margin="0"
-                                                        VerticalAlignment="Center"
-                                                        Style="{StaticResource SectionLabel}"
-                                                        Text="{Binding Title}" />
-                                                </DockPanel>
-                                                <ItemsControl
-                                                    Margin="0,4,0,0"
-                                                    IsEnabled="{Binding IsIncluded}"
-                                                    ItemsSource="{Binding Slots}"
-                                                    Style="{StaticResource SlotList}" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <DockPanel Margin="0,14,0,0" Visibility="{Binding ShowTreatmentSection, Converter={StaticResource BoolToVis}}">
-                                    <Button
-                                        Width="60"
-                                        Height="22"
-                                        Command="{Binding ResetTreatmentCommand}"
-                                        Content="초기화"
-                                        DockPanel.Dock="Right"
-                                        FontSize="11"
-                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                    <TextBlock
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource SectionLabel}"
-                                        Text="진료 내용 · 진료실"
-                                        ToolTip="입안 장면은 치료 종류·치아 위치를 고르고 샷 크기를 'ECU 구강 내부'로 두면 잘 나온다" />
-                                </DockPanel>
-                                <ItemsControl
-                                    Margin="0,4,0,0"
-                                    ItemsSource="{Binding TreatmentSlots}"
-                                    Style="{StaticResource SlotList}" />
-
-                                <!--  카메라 구도: 각도·방향은 숫자를 넣은 별도 문장으로 붙는다  -->
-                                <StackPanel Visibility="{Binding ShowCameraGroup, Converter={StaticResource BoolToVis}}">
-                                <DockPanel Margin="0,14,0,0">
-                                    <Button
-                                        Width="60"
-                                        Height="22"
-                                        Command="{Binding ResetCameraCommand}"
-                                        Content="초기화"
-                                        DockPanel.Dock="Right"
-                                        FontSize="11"
-                                        Style="{StaticResource SecondaryButtonStyle}" />
-                                    <TextBlock
-                                        Margin="0"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource SectionLabel}"
-                                        Text="카메라 구도" />
-                                </DockPanel>
-                                <ItemsControl
-                                    Margin="0,4,0,0"
-                                    ItemsSource="{Binding CameraSlots}"
-                                    Style="{StaticResource SlotList}" />
-                                </StackPanel>
+                                <!--  묶음(치과의사 · 위생사 · 환자 · 내 묶음 · 진료 내용 · 카메라 구도 …): 팩의 groups 순서와 속성대로 그린다(GroupTemplate).  -->
+                                <ItemsControl ItemTemplate="{StaticResource GroupTemplate}" ItemsSource="{Binding MainGroups}" />
 
                                 <DockPanel Margin="0,14,0,6">
                                     <Button

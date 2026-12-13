@@ -17,8 +17,12 @@ public sealed class PackLayout
     public List<CustomGroup> CustomGroups { get; set; } = [];
     public List<CustomSlot> CustomSlots { get; set; } = [];
 
+    /// <summary>칸 Id → 하위 묶음 이름(예: "dentist.coat" → "복장"). 팩의 section 과 다르게 고친 칸만 적는다(빈 문자열 = 하위 묶음 없음).</summary>
+    public Dictionary<string, string> SlotSections { get; set; } = [];
+
     [JsonIgnore]
-    public bool IsEmpty => HiddenGroups.Count == 0 && HiddenSlots.Count == 0 && CustomGroups.Count == 0 && CustomSlots.Count == 0;
+    public bool IsEmpty => HiddenGroups.Count == 0 && HiddenSlots.Count == 0 && CustomGroups.Count == 0 && CustomSlots.Count == 0
+        && SlotSections.Count == 0;
 
 }
 

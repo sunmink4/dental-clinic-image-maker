@@ -1,5 +1,5 @@
 {
-  "$comment": "프롬프트 팩: 칸 구성 · 선택지 · 화풍 · 규칙. 앱 폴더(%AppData%\\DentalImageMaker\\packs\\dental.json)에 같은 이름의 파일이 있으면 그쪽을 쓴다.",
+  "$comment": "프롬프트 팩: 칸 구성 · 선택지 · 화풍 · 규칙. 화면도 groups 순서와 묶음 속성(header · hint · footer · toggle · includedByDefault · reset · mode(scene/mouth) · top · extra)대로 그린다. 앱 폴더(%AppData%\\DentalImageMaker\\packs\\dental.json)에 같은 이름의 파일이 있으면 그쪽을 쓴다.",
   "id": "dental",
   "name": "치과",
   "palette": [
@@ -26,6 +26,10 @@
     {
       "id": "situation",
       "title": "치과 상황",
+      "mode": "scene",
+      "top": true,
+      "reset": false,
+      "footer": "상황을 고르면 그 장면에 맞지 않는 칸(치료 종류·치식 차트 등)은 숨겨지고 프롬프트에서도 빠진다.",
       "slots": [
         {"id": "treatment.situation", "title": "상황 고르기", "options": "situations"}
       ]
@@ -33,13 +37,19 @@
     {
       "id": "dentist",
       "title": "치과의사",
+      "header": "치과의사 (주인공)",
+      "hint": "기본값: 20대 후반 여성, 낮은 포니테일, 흰 가운 + 네이비 스크럽, 마스크 착용",
+      "mode": "scene",
+      "toggle": true,
       "subject": "The dentist",
       "slots": [
-        {"id": "dentist.gender", "title": "성별·나이", "options": "dentistGenders"},
+        {"id": "dentist.gender", "title": "성별", "options": "dentistSexes"},
+        {"id": "dentist.age", "title": "나이", "options": "dentistAges"},
         {"id": "dentist.hair", "title": "헤어", "options": "femaleHairs", "optionsLabel": "여성", "variants": [{"when": {"slot": "dentist.gender", "keyPrefix": "gender.m"}, "options": "maleHairs", "label": "남성"}]},
-        {"id": "dentist.coat", "title": "가운", "options": "dentistCoats", "keepWhenFacesHidden": true},
-        {"id": "dentist.coat_color", "title": "가운 색상", "options": "dentistCoatColors", "keepWhenFacesHidden": true, "omitWhen": {"slot": "dentist.coat", "key": "coat.none"}},
-        {"id": "dentist.scrubs", "title": "스크럽 색상", "options": "dentistScrubs", "keepWhenFacesHidden": true},
+        {"id": "dentist.coat", "title": "가운", "section": "복장", "options": "dentistCoats", "keepWhenFacesHidden": true},
+        {"id": "dentist.coat_color", "title": "가운 색상", "section": "복장", "options": "dentistCoatColors", "keepWhenFacesHidden": true, "omitWhen": {"slot": "dentist.coat", "key": "coat.none"}},
+        {"id": "dentist.inner", "title": "안에 입는 옷", "section": "복장", "options": "dentistInners", "keepWhenFacesHidden": true},
+        {"id": "dentist.scrubs", "title": "옷 색상", "section": "복장", "options": "dentistScrubs", "keepWhenFacesHidden": true},
         {"id": "dentist.mask", "title": "마스크", "options": "dentistMasks"},
         {"id": "dentist.accessory", "title": "안경·장신구", "options": "dentistAccessories"}
       ]
@@ -47,6 +57,10 @@
     {
       "id": "hygienist",
       "title": "치과위생사",
+      "hint": "위생사가 나오는 장면에서만 켠다",
+      "mode": "scene",
+      "toggle": true,
+      "includedByDefault": false,
       "subject": "The dental hygienist",
       "slots": [
         {"id": "hygienist.gender", "title": "성별·나이", "options": "hygienistGenders"},
@@ -59,6 +73,9 @@
     {
       "id": "patient",
       "title": "환자",
+      "hint": "고른 칸만 프롬프트에 붙는다. 입안 클로즈업에서는 성별·나이만 붙는다.",
+      "toggle": true,
+      "extra": "toothChart",
       "subject": "The patient",
       "slots": [
         {"id": "patient.gender", "title": "성별·나이", "options": "patientGenders"},
@@ -71,17 +88,22 @@
     {
       "id": "treatment",
       "title": "진료 내용",
+      "header": "진료 내용 · 진료실",
+      "hint": "입안 장면은 치료 종류·치아 위치를 고르고 샷 크기를 'ECU 구강 내부'로 두면 잘 나온다",
       "slots": [
         {"id": "treatment.kind", "title": "치료 종류", "options": "treatments"},
         {"id": "treatment.tooth", "title": "치아 위치", "options": "toothPositions"},
         {"id": "treatment.detail", "title": "입안 디테일", "options": "intraoralDetails"},
-        {"id": "room.chair", "title": "유니트 체어 색상", "options": "chairColors", "group": "진료실"},
-        {"id": "room.recline", "title": "체어 등받이 각도", "options": "chairRecline", "group": "진료실"}
+        {"id": "room.chair", "title": "유니트 체어 색상", "section": "진료실", "options": "chairColors", "group": "진료실"},
+        {"id": "room.recline", "title": "체어 등받이 각도", "section": "진료실", "options": "chairRecline", "group": "진료실"}
       ]
     },
     {
       "id": "mouth",
       "title": "환자 입안",
+      "mode": "mouth",
+      "top": true,
+      "footer": "입안 클로즈업을 만든다. 치과의사·위생사와 카메라의 시점·앵글·샷 크기는 숨겨진다. 치료 부위가 잘 보이게 하려면 '볼 당김'을 고른다(손은 '손·기구'에서 고른다). 코~턱처럼 눈이 화면 밖인 범위는 환자 외모 문장도 뺀다.",
       "slots": [
         {"id": "mouth.frame", "title": "입안 범위 (화면에 어디까지)", "options": "mouthFrames"},
         {"id": "mouth.view", "title": "보는 방향", "options": "mouthViews"},
@@ -95,10 +117,11 @@
     {
       "id": "camera",
       "title": "카메라 구도",
+      "hint": "각도·방향은 숫자를 넣은 별도 문장으로 붙는다",
       "slots": [
-        {"id": "camera.view", "title": "시점", "options": "viewpoints"},
-        {"id": "camera.angle", "title": "앵글", "options": "angles"},
-        {"id": "camera.shot", "title": "샷 크기", "options": "shotSizes"},
+        {"id": "camera.view", "title": "시점", "options": "viewpoints", "hiddenInMouthMode": true},
+        {"id": "camera.angle", "title": "앵글", "options": "angles", "hiddenInMouthMode": true},
+        {"id": "camera.shot", "title": "샷 크기", "options": "shotSizes", "hiddenInMouthMode": true},
         {"id": "camera.lens", "title": "렌즈·심도", "options": "lenses"},
         {"id": "camera.move", "title": "카메라 움직임 (영상)", "options": "cameraMoves", "videoOnly": true}
       ]
@@ -127,6 +150,7 @@
     "situ.finish": ["@oral", "room.recline", "patient.state"]
   },
   "snippets": {
+    "photoTail": " Set in a present-day South Korean dental clinic unless stated otherwise, with Korean staff and patients. Anatomically accurate hands and realistic dental instruments. No illustration, no CGI look, no text, no letters, no logos, no watermark, no border or frame; no posters, charts or signs with any writing.",
     "webtoonTail": " The only saturated blue is where specifically requested. Set in a present-day South Korean dental clinic (not an American or European dental office) unless stated otherwise, with Korean staff and patients. No text, no letters, no speech bubbles, no sound effects, no panels, no logos, no watermark. Full-bleed image with no border or frame; no posters, calendars, charts or signs with any writing or symbols."
   },
   "styles": [
@@ -155,14 +179,6 @@
       "text": "Semi-realistic Korean drama webtoon style: realistic anatomy and proportions, detailed painterly rendering of faces, skin and fabric, precise line art that fades into painted shading, accurate dental equipment, natural clinic lighting with soft shadows, grounded muted palette, looks like a high-budget digital webtoon rather than a photograph.{{webtoonTail}}"
     },
     {
-      "name": "웹툰: 스릴러 (진한 명암)",
-      "text": "Korean thriller webtoon style: sharp angular line art, heavy black shadows and strong chiaroscuro, desaturated cold palette of gray and teal with one warm accent, dramatic low or high camera angles, tense serious expressions, cinematic hard lighting from a single source.{{webtoonTail}}"
-    },
-    {
-      "name": "웹툰: SD 꼬마 캐릭터",
-      "text": "Cute Korean webtoon SD (super-deformed) chibi style: characters 2 to 3 heads tall with big heads and tiny bodies, round simple faces with large shiny eyes, thick soft rounded outlines, flat bright pastel colors with simple one-step shading, playful and adorable mood.{{webtoonTail}}"
-    },
-    {
       "name": "웹툰: 흑백 펜선 + 스크린톤",
       "text": "Black-and-white Korean comic style: crisp black ink line art with varied pen pressure, gray screentone shading and cross-hatching, no color at all, high contrast, clean white highlights, detailed linework on hair and clothing.{{webtoonTail}}"
     },
@@ -174,6 +190,66 @@
     {
       "name": "디지털 페인팅 (웹툰 캐릭터)",
       "text": "현대적인 디지털 페인팅 스타일. 캐릭터의 얼굴 비율은 애니메이션이나 게임 캐릭터처럼 이상적이고 예쁘게(얼굴형, 큰 눈). 깨끗한 선화와 부드러운 명암 표현, 고해상도."
+    },
+    {
+      "name": "일러스트: 3D 애니메이션 영화",
+      "text": "Stylized 3D animated feature film look: appealing slightly exaggerated characters with large expressive eyes and soft rounded forms, smooth subsurface-scattered skin, detailed soft fabric and hair, warm global illumination with gentle rim light, rich but clean colors, polished family-friendly CG render quality.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 클레이 스톱모션",
+      "text": "Handmade claymation stop-motion look: characters and props sculpted from matte plasticine with visible fingerprints and tool marks, slightly lumpy rounded shapes, miniature handcrafted dental clinic set, soft practical studio lighting with small real shadows, shallow miniature depth of field, charming tactile feel.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 플랫 벡터 (블로그 · 안내문)",
+      "text": "Clean flat vector illustration for a dental clinic blog or patient guide: simple geometric shapes, no outlines or thin uniform outlines, flat fills with at most one soft shadow tone, friendly simplified faces, limited fresh palette of mint, white, soft blue and coral, generous empty space, tidy uncluttered background.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 아이소메트릭 3D",
+      "text": "Isometric 3D illustration: the dental treatment room shown as a tidy diorama from a 30-degree isometric angle with no perspective distortion, clean low-poly-like rounded objects, soft pastel colors, gentle ambient occlusion shadows, small simplified people, neat modern infographic look on a plain light background.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 동화책 수채화",
+      "text": "Children's picture-book watercolor illustration: loose transparent watercolor washes with soft blooms and paper texture, delicate colored-pencil outlines, gentle rounded characters with kind faces, warm pastel palette, lots of white paper showing through, calm reassuring mood suitable for a child's first dental visit.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 연필 스케치",
+      "text": "Graphite pencil sketch on off-white sketchbook paper: confident loose construction lines, careful hatching and smudged tonal shading, accurate proportions and anatomy, monochrome gray with no color, some unfinished edges fading into the paper, like a skilled artist's on-site reportage drawing.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 유화",
+      "text": "Classical oil painting on canvas: visible confident brushstrokes and impasto texture, rich layered color with warm underpainting showing through, soft natural window light with painterly chiaroscuro, realistic proportions, timeless gallery-quality portrait-painting feel applied to a modern dental clinic scene.{{webtoonTail}}"
+    },
+    {
+      "name": "일러스트: 일본 애니메이션 셀",
+      "text": "Japanese TV anime cel style: clean thin line art, flat cel shading with one crisp shadow tone and small highlights, large expressive eyes, simplified noses and mouths, vivid but soft colors, painted detailed clinic background in a softer style than the characters, bright everyday lighting.{{webtoonTail}}"
+    },
+    {
+      "name": "게임 에셋: 픽셀 아트",
+      "text": "Detailed 16-bit pixel art game scene: crisp hard-edged pixels with no anti-aliasing blur, limited retro palette of about 32 colors, dithering for gradients, readable chunky characters about 48 pixels tall, clear silhouettes, cozy top-down three-quarter view of the dental clinic like a modern indie simulation game.{{webtoonTail}}"
+    },
+    {
+      "name": "의학 교과서 일러스트",
+      "text": "Medical textbook illustration in the style of a dental anatomy atlas: precise clean line work with smooth airbrushed shading, anatomically accurate teeth, gums and instruments, neutral clinical colors, plain light background, clear educational composition with no labels, no arrows and no text.{{webtoonTail}}"
+    },
+    {
+      "name": "실사: 병원 홍보 광고",
+      "text": "High-end commercial advertising photograph for a premium Korean dental clinic: bright clean high-key lighting with soft large softboxes, spotless white and light wood interior, attractive well-groomed staff and patients with natural confident smiles, crisp sharp focus, polished color grading, shallow depth of field, magazine-quality composition.{{photoTail}}",
+      "photo": true
+    },
+    {
+      "name": "실사: 시네마틱 영화 스틸",
+      "text": "Cinematic film still from a Korean drama movie: anamorphic widescreen feel, motivated practical lighting with soft contrast, teal-and-warm color grade, gentle film grain, shallow depth of field with creamy bokeh, emotionally natural acting, carefully composed frame like a real movie scene.{{photoTail}}",
+      "photo": true
+    },
+    {
+      "name": "실사: 필름 카메라 (따뜻한 색감)",
+      "text": "Candid 35mm film photograph: warm slightly faded colors, soft natural window light, visible fine film grain, gentle halation around highlights, slightly imperfect framing, nostalgic intimate everyday feel, real skin texture, like a snapshot from a film camera.{{photoTail}}",
+      "photo": true
+    },
+    {
+      "name": "실사: 흑백 보도사진",
+      "text": "Black-and-white photojournalism photograph: high-contrast monochrome with deep blacks and clean whites, available light only, candid unposed moment, visible film grain, strong graphic composition, honest documentary storytelling of everyday dental clinic work.{{photoTail}}",
+      "photo": true
     }
   ],
   "rules": [
@@ -250,13 +326,15 @@
     }
   ],
   "lists": {
-    "dentistGenders": [
-      {"key": "gender.f20", "name": "20대 후반 여성", "text": "The main character is the dentist: a young Korean woman in her late 20s with a natural Korean face."},
-      {"key": "gender.f30", "name": "30대 여성", "text": "The main character is the dentist: a Korean woman in her 30s with a natural Korean face."},
-      {"key": "gender.f40", "name": "40대 여성", "text": "The main character is the dentist: a Korean woman in her 40s with a warm, mature look."},
-      {"key": "gender.m20", "name": "20대 후반 남성", "text": "The main character is the dentist: a young Korean man in his late 20s with a natural Korean face."},
-      {"key": "gender.m30", "name": "30대 남성", "text": "The main character is the dentist: a Korean man in his 30s with a natural Korean face."},
-      {"key": "gender.m40", "name": "40대 남성", "text": "The main character is the dentist: a Korean man in his 40s with a calm, experienced look."}
+    "dentistSexes": [
+      {"key": "gender.f", "name": "여성", "text": "The main character is the dentist: a Korean woman with a natural Korean face."},
+      {"key": "gender.m", "name": "남성", "text": "The main character is the dentist: a Korean man with a natural Korean face."}
+    ],
+    "dentistAges": [
+      {"key": "age.20", "name": "20대 후반", "text": "{who} is in their late 20s, with a fresh youthful look."},
+      {"key": "age.30", "name": "30대", "text": "{who} is in their 30s."},
+      {"key": "age.40", "name": "40대", "text": "{who} is in their 40s, with a warm, mature and experienced look."},
+      {"key": "age.50", "name": "50대", "text": "{who} is in their 50s, with a dignified senior look and a few fine wrinkles."}
     ],
     "femaleHairs": [
       {"key": "hair.f_low_ponytail", "name": "낮은 포니테일 + 앞머리", "text": "{who}'s hair: dark hair in a low ponytail with soft see-through bangs."},
@@ -282,24 +360,37 @@
       {"key": "hair.m_long_bangs", "name": "긴 앞머리", "text": "{who}'s hair: long bangs falling over the forehead."}
     ],
     "dentistCoats": [
-      {"key": "coat.long", "name": "긴 닥터 가운 (무릎)", "text": "{who} wears a long knee-length doctor's coat with lapels, buttoned, over scrubs."},
-      {"key": "coat.short", "name": "짧은 가운 (허리)", "text": "{who} wears a short hip-length dental gown over scrubs."},
-      {"key": "coat.short_sleeve", "name": "반팔 가운", "text": "{who} wears a short-sleeved doctor's coat over scrubs."},
+      {"key": "coat.long", "name": "긴 닥터 가운 (무릎)", "text": "{who} wears a long knee-length doctor's coat with lapels, buttoned."},
+      {"key": "coat.short", "name": "짧은 가운 (허리)", "text": "{who} wears a short hip-length dental gown."},
+      {"key": "coat.short_sleeve", "name": "반팔 가운", "text": "{who} wears a short-sleeved doctor's coat."},
       {"key": "coat.mandarin", "name": "차이나 칼라 가운", "text": "{who} wears a modern dental tunic gown with a mandarin stand-up collar and side buttons."},
-      {"key": "coat.open", "name": "가운 단추 풀어 입음", "text": "{who} wears a doctor's coat open and unbuttoned over scrubs."},
-      {"key": "coat.surgical", "name": "일회용 수술 가운", "text": "{who} wears a disposable surgical gown tied at the back over scrubs."},
-      {"key": "coat.none", "name": "가운 없음 (스크럽만)", "text": "{who} wears scrubs only, without a coat."}
+      {"key": "coat.open", "name": "가운 단추 풀어 입음", "text": "{who} wears a doctor's coat open and unbuttoned, showing the clothes underneath."},
+      {"key": "coat.surgical", "name": "일회용 수술 가운", "text": "{who} wears a disposable surgical gown tied at the back."},
+      {"key": "coat.none", "name": "가운 없음", "text": "{who} wears no doctor's coat."}
     ],
     "dentistCoatColors": [
       {
         "colors": {"keyPrefix": "coatcolor", "text": "{who}'s coat is {color}.", "choices": ["white", "ivory", "skyblue", "navy", "mint", "pink", "lavender", "gray", "black"]}
       }
     ],
+    "dentistInners": [
+      {"key": "inner.vneck", "name": "V넥 스크럽 (기본)", "text": "{who} wears a classic V-neck scrub top with matching scrub pants."},
+      {"key": "inner.round", "name": "라운드넥 스크럽", "text": "{who} wears a round-neck scrub top with matching scrub pants."},
+      {"key": "inner.mandarin", "name": "차이나 칼라 스크럽", "text": "{who} wears a scrub top with a mandarin stand-up collar and matching pants."},
+      {"key": "inner.wrap", "name": "랩 (교차) 스크럽", "text": "{who} wears a wrap-style crossover scrub top with matching pants."},
+      {"key": "inner.jogger", "name": "조거 스크럽 (밴딩 바지)", "text": "{who} wears a slim modern scrub top with jogger-style scrub pants cuffed at the ankle."},
+      {"key": "inner.zip", "name": "지퍼 스크럽 재킷", "text": "{who} wears a fitted zip-front scrub jacket over a plain tee and scrub pants."},
+      {"key": "inner.polo", "name": "반팔 폴로 유니폼", "text": "{who} wears a short-sleeved polo-shirt clinic uniform with slacks."},
+      {"key": "inner.shirt_tie", "name": "셔츠 + 넥타이 + 슬랙스", "text": "{who} wears a dress shirt with a neat tie and slacks."},
+      {"key": "inner.blouse", "name": "블라우스 + 슬랙스", "text": "{who} wears a simple elegant blouse with slacks."},
+      {"key": "inner.knit", "name": "니트 + 슬랙스", "text": "{who} wears a thin fine-knit sweater with slacks."},
+      {"key": "inner.surgical", "name": "수술복 + 수술 모자", "text": "{who} wears surgical scrubs with a matching surgical cap covering the hair."}
+    ],
     "dentistScrubs": [
       {
         "colors": {
           "keyPrefix": "scrubs",
-          "text": "{who}'s scrubs are {color}.",
+          "text": "{who}'s clothes under the coat (scrubs, uniform or shirt) are {color}.",
           "choices": [
             "navy",
             "skyblue",
@@ -311,7 +402,13 @@
             "wine",
             {"color": "charcoal", "key": "gray"},
             "black",
-            "white"
+            "white",
+            "blue",
+            {"color": "gray", "key": "lightgray"},
+            "ivory",
+            "beige",
+            "brown",
+            "yellow"
           ]
         }
       }
@@ -325,7 +422,6 @@
       {"key": "", "name": "없음", "text": ""},
       {"key": "acc.thin_glasses", "name": "얇은 안경", "text": "{who} wears thin metal-frame glasses."},
       {"key": "acc.round_glasses", "name": "둥근 안경", "text": "{who} wears round glasses."},
-      {"key": "acc.loupe", "name": "루페 착용", "text": "{who} wears dental surgical loupes: dark frames with two small cylindrical magnifying telescopes."},
       {"key": "acc.earrings", "name": "작은 금색 링 귀걸이", "text": "{who} wears small gold hoop earrings."},
       {"key": "acc.stethoscope", "name": "청진기 + 이름표", "text": "{who} has a stethoscope around the neck and a blank name badge."}
     ],

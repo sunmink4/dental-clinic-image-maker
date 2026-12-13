@@ -17,6 +17,17 @@ public partial class MainWindowViewModel
     private const int HistoryLimit = 500;
     private static readonly Random Rng = new();
 
+    /// <summary>랜덤 조합을 고르는 중(칸 값을 잠깐 바꿨다 되돌린다). 이때는 settings.json 저장과 프롬프트 칸 갱신을 건너뛴다.</summary>
+    private bool _bulkPicking;
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        // 고르는 동안 칸 하나 바뀔 때마다 전체 프롬프트를 다시 만들어 그리면 화면이 멈춘다. 끝나고 한 번만 알린다.
+        if (_bulkPicking && e.PropertyName == nameof(FinalPrompt))
+            return;
+        base.OnPropertyChanged(e);
+    }
+
     private const int MaxDailyCount = 50;
 
     /// <summary>랜덤 생성 장 수(1~50, 기본 10). 앱을 켤 때 자동으로 만들지는 않고 버튼을 누를 때만 만든다.</summary>
@@ -57,8 +68,26 @@ public partial class MainWindowViewModel
     private async Task MakeDailyAsync()
     {
         // 치과 상황 → 환자 입안 순으로 번갈아 만든다.
+        // 조합은 화면의 칸 값을 실제로 바꿔 가며 만드므로, 그동안은 저장 · 프롬프트 다시 그리기를 멈추고(_bulkPicking)
+        // 한 장마다 창에 차례를 넘겨 멈춘 것처럼 보이지 않게 한다(창을 내리거나 옮길 수 있다).
         var count = DailyCount;
-        var items = Enumerable.Range(0, count).Select(i => CreateRandomItem(i + 1, i % 2 == 1)).ToList();
+        var items = new List<QueueItem>(count);
+        _bulkPicking = true;
+        try
+        {
+            var taste = TasteCounts();
+            for (var i = 0; i < count; i++)
+            {
+                Status = $"랜덤 조합 고르는 중… {i + 1}/{count}";
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                items.Add(CreateRandomItem(i + 1, i % 2 == 1, taste));
+            }
+        }
+        finally
+        {
+            _bulkPicking = false;
+            OnPropertyChanged(nameof(FinalPrompt));
+        }
         Status = $"랜덤 {count}장(치과 상황 · 환자 입안)을 만듭니다. 마음에 드는 그림에 ♡ 를 누르면 취향이 쌓입니다.";
         await RunItemsAsync(items);
     }
@@ -67,7 +96,7 @@ public partial class MainWindowViewModel
     /// 칸마다 좋아요 가중치로 선택지를 뽑아 프롬프트를 만든다. 화면에서 고른 값은 끝나면 그대로 되돌린다.
     /// mouthMode 면 '환자 입안', 아니면 '치과 상황' 장면. 첨부·이어서 보내기·내용 칸은 비운 채 만든다.
     /// </summary>
-    private QueueItem CreateRandomItem(int index, bool mouthMode)
+    private QueueItem CreateRandomItem(int index, bool mouthMode, IReadOnlyDictionary<(string, string), Taste> taste)
     {
         var slots = AllSlots.ToList();
         var snapshot = slots.Select(s => (Slot: s, s.Selected)).ToList();
@@ -81,7 +110,6 @@ public partial class MainWindowViewModel
             FreeText = "";
             References.Clear();
 
-            var taste = TasteCounts();
             SelectedStyle = Pick(Styles, s => s.Name, StyleKey, taste);
             // 순서가 중요하다: 상황이 먼저 칸을 숨기고, 성별이 먼저 헤어 목록을 바꾼다(AllSlots 순서).
             // 그래서 보이는지는 칸마다 그때 확인한다(숨은 칸은 프롬프트에 안 들어가니 뽑지 않는다).

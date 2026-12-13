@@ -19,7 +19,7 @@ public sealed record SlotVariant(SlotCondition When, string ListId, IReadOnlyLis
 /// <summary>
 /// 칸 하나의 정의. Subject 는 문장 속 {who} 를 바꿀 주어, Group 은 선택 창 제목 앞에 붙는 묶음 이름.
 /// KeepWhenFacesHidden: 의료진 얼굴이 화면 밖인 구도에서도 남기는 칸(몸에 보이는 가운·스크럽).
-/// OmitWhen: 이 조건이면 문장을 빼는 칸(가운 없음 → 가운 색상).
+/// OmitWhen: 이 조건이면 문장을 빼고 화면에서도 숨기는 칸(가운 없음 → 가운 색상).
 /// </summary>
 public sealed record SlotDefinition(string Id, string Title, string Group, string Subject, IReadOnlyList<PromptOption> Options)
 {
@@ -29,7 +29,17 @@ public sealed record SlotDefinition(string Id, string Title, string Group, strin
     /// <summary>변형 목록이 있을 때 기본 목록을 부를 이름(예: "여성"). 편집 창에만 쓴다.</summary>
     public string OptionsLabel { get; init; } = "";
 
+    /// <summary>묶음 안의 하위 묶음 이름(예: 치과의사 → "복장"). 화면에서 같은 이름끼리 모아 소제목을 붙인다. 비면 소제목 없이 둔다.</summary>
+    public string Section { get; init; } = "";
+
+    /// <summary>팩에 적힌 하위 묶음(칸 구성 편집으로 고치기 전). 편집 창이 바뀐 칸만 저장하는 데 쓴다.</summary>
+    public string PackSection { get; init; } = "";
+
     public bool VideoOnly { get; init; }
+
+    /// <summary>환자 입안 장면에서 숨기는 칸(입안의 '보는 방향 · 범위'와 겹치는 카메라 시점 · 앵글 · 샷).</summary>
+    public bool HiddenInMouthMode { get; init; }
+
     public bool KeepWhenFacesHidden { get; init; }
     public SlotCondition? OmitWhen { get; init; }
     public IReadOnlyList<SlotVariant> Variants { get; init; } = [];
@@ -44,8 +54,40 @@ public sealed record SlotDefinition(string Id, string Title, string Group, strin
     public IEnumerable<PromptOption> AllOptions => Options.Concat(Variants.SelectMany(v => v.Options));
 }
 
+/// <summary>묶음이 어느 장면에서 보이는지. Both = 늘, Scene = 치과 상황 장면만, Mouth = 환자 입안 장면만.</summary>
+public enum GroupMode { Both, Scene, Mouth }
+
+/// <summary>
+/// 묶음 하나. 화면도 이 정의대로 그린다(팩 순서대로, 머리글 · 도움말 · '프롬프트에 넣기' · 초기화 · 아래 설명).
+/// </summary>
 public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnlyList<SlotDefinition> Slots)
 {
+    /// <summary>화면 머리글(비면 Title). 예: "치과의사 (주인공)".</summary>
+    public string Header { get; init; } = "";
+
+    /// <summary>머리글에 마우스를 올리면 뜨는 도움말.</summary>
+    public string Hint { get; init; } = "";
+
+    /// <summary>칸 아래에 늘 보이는 설명.</summary>
+    public string Footer { get; init; } = "";
+
+    /// <summary>'프롬프트에 넣기' 체크를 둘지(인물 묶음). 끄면 칸이 흐려지고 문장이 빠진다.</summary>
+    public bool Toggle { get; init; }
+
+    /// <summary>'프롬프트에 넣기'의 처음 값.</summary>
+    public bool IncludedByDefault { get; init; } = true;
+
+    /// <summary>초기화 버튼을 둘지.</summary>
+    public bool Reset { get; init; } = true;
+
+    public GroupMode Mode { get; init; }
+
+    /// <summary>위쪽(만들 장면 바로 아래, 참고 이미지 위)에 그릴지. 아니면 화풍 아래 본문에 그린다.</summary>
+    public bool Top { get; init; }
+
+    /// <summary>칸 아래에 붙는 앱 고유 화면(지금은 "toothChart" = 치식 차트). 없으면 빈 문자열.</summary>
+    public string Extra { get; init; } = "";
+
     /// <summary>칸 구성 편집에서 숨긴 묶음.</summary>
     public bool Hidden { get; init; }
 
@@ -179,14 +221,33 @@ public sealed class PromptPack
             {
                 ListId = Str(s, "options"),
                 OptionsLabel = OptStr(s, "optionsLabel") ?? "",
+                Section = OptStr(s, "section") ?? "",
+                PackSection = OptStr(s, "section") ?? "",
                 VideoOnly = Bool(s, "videoOnly"),
+                HiddenInMouthMode = Bool(s, "hiddenInMouthMode"),
                 KeepWhenFacesHidden = Bool(s, "keepWhenFacesHidden"),
                 OmitWhen = s?["omitWhen"] is { } omit ? Condition(omit) : null,
                 Variants = (s?["variants"]?.AsArray() ?? [])
                     .Select(v => new SlotVariant(Condition(v?["when"]), Str(v, "options"), ListRef(Str(v, "options")), OptStr(v, "label") ?? Str(v, "options")))
                     .ToList(),
             }).ToList();
-            return new SlotGroup(Str(g, "id"), groupTitle, subject, slots);
+            return new SlotGroup(Str(g, "id"), groupTitle, subject, slots)
+            {
+                Header = OptStr(g, "header") ?? "",
+                Hint = OptStr(g, "hint") ?? "",
+                Footer = OptStr(g, "footer") ?? "",
+                Toggle = Bool(g, "toggle"),
+                IncludedByDefault = g?["includedByDefault"] is { } inc ? inc.GetValue<bool>() : true,
+                Reset = g?["reset"] is { } reset ? reset.GetValue<bool>() : true,
+                Mode = (OptStr(g, "mode") ?? "") switch
+                {
+                    "scene" => GroupMode.Scene,
+                    "mouth" => GroupMode.Mouth,
+                    _ => GroupMode.Both,
+                },
+                Top = Bool(g, "top"),
+                Extra = OptStr(g, "extra") ?? "",
+            };
         }).ToList();
         if (layout is not null)
             groups = ApplyLayout(groups, layout, ListRef);
@@ -231,7 +292,13 @@ public sealed class PromptPack
         var all = groups
             .Concat(layout.CustomGroups
                 .Where(c => !string.IsNullOrWhiteSpace(c.Id) && groups.All(g => g.Id != c.Id))
-                .Select(c => new SlotGroup(c.Id, string.IsNullOrWhiteSpace(c.Title) ? "새 묶음" : c.Title, c.Subject.Trim(), []) { IsCustom = true }))
+                .Select(c => new SlotGroup(c.Id, string.IsNullOrWhiteSpace(c.Title) ? "새 묶음" : c.Title, c.Subject.Trim(), [])
+                {
+                    // 사용자 묶음은 인물처럼 치과 상황 장면에서 보이고 '프롬프트에 넣기'로 켜고 끈다.
+                    IsCustom = true,
+                    Toggle = true,
+                    Mode = GroupMode.Scene,
+                }))
             .ToList();
 
         return all.Select(g =>
@@ -245,6 +312,7 @@ public sealed class PromptPack
                         IsCustom = true,
                     }))
                 .Select(d => hiddenSlots.Contains(d.Id) ? d with { Hidden = true } : d)
+                .Select(d => layout.SlotSections.TryGetValue(d.Id, out var section) ? d with { Section = section.Trim() } : d)
                 .ToList();
             return g with { Slots = slots, Hidden = hiddenGroups.Contains(g.Id) };
         }).ToList();

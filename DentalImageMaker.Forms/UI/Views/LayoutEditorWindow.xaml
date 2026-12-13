@@ -163,6 +163,26 @@
                     Style="{StaticResource Label}"
                     Text="칸 (체크 = 보이기)" />
                 <UniformGrid
+                    Margin="0,6,0,0"
+                    Columns="2"
+                    DockPanel.Dock="Bottom">
+                    <Button
+                        x:Name="AddSectionButton"
+                        Height="28"
+                        Margin="0,0,4,0"
+                        Click="OnAddSectionClick"
+                        Content="하위 묶음 추가"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="고른 칸을 새 하위 묶음(예: 복장)에 넣습니다. 오른쪽에서 이름을 고치고, 다른 칸도 그 이름을 골라 같은 하위 묶음에 넣습니다." />
+                    <Button
+                        x:Name="RemoveSectionButton"
+                        Height="28"
+                        Click="OnRemoveSectionClick"
+                        Content="하위 묶음 삭제"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        ToolTip="고른 칸이 속한 하위 묶음을 없앱니다. 그 안의 칸은 지워지지 않고 하위 묶음 없이 묶음 바로 아래로 돌아갑니다." />
+                </UniformGrid>
+                <UniformGrid
                     Margin="0,8,0,0"
                     Columns="2"
                     DockPanel.Dock="Bottom">
@@ -184,6 +204,36 @@
                     x:Name="SlotList"
                     SelectionChanged="OnSlotSelected"
                     Style="{StaticResource DarkList}">
+                    <!--  하위 묶음(복장 등)끼리 모아 소제목 아래 들여 보인다. 하위 묶음이 없는 칸은 소제목 없이.  -->
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.ContainerStyle>
+                                <Style TargetType="GroupItem">
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="GroupItem">
+                                                <StackPanel>
+                                                    <TextBlock
+                                                        x:Name="Header"
+                                                        Margin="8,8,0,2"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="#9CDCFE"
+                                                        Text="{Binding Name, StringFormat='▾ {0}'}" />
+                                                    <ItemsPresenter x:Name="Items" Margin="18,0,0,0" />
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Name}" Value="">
+                                                        <Setter TargetName="Header" Property="Visibility" Value="Collapsed" />
+                                                        <Setter TargetName="Items" Property="Margin" Value="0" />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.ContainerStyle>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal">
@@ -225,6 +275,35 @@
                             Height="30"
                             Style="{StaticResource DarkTextBoxStyle}"
                             Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="SectionDetail">
+                        <TextBlock Style="{StaticResource Label}" Text="하위 묶음" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="150" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="SectionText"
+                                Height="30"
+                                KeyDown="OnSectionKeyDown"
+                                Style="{StaticResource DarkTextBoxStyle}"
+                                Text="{Binding Section}"
+                                ToolTip="같은 이름의 칸끼리 소제목 아래 모입니다(예: 복장). 비우면 하위 묶음에서 뺍니다. Enter 나 다른 곳을 누르면 반영됩니다." />
+                            <ComboBox
+                                x:Name="SectionBox"
+                                Grid.Column="2"
+                                Height="30"
+                                SelectionChanged="OnSectionPicked"
+                                Style="{StaticResource DarkComboBoxStyle}"
+                                ToolTip="이 묶음에 이미 있는 하위 묶음에 넣습니다" />
+                        </Grid>
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Style="{StaticResource Hint}"
+                            Text="예: 치과의사의 가운 · 가운 색상 · 스크럽 색상은 '복장'. 새 이름을 적으면 새 하위 묶음이 생기고, 오른쪽 목록에서 이미 있는 하위 묶음을 고를 수 있습니다." />
                     </StackPanel>
 
                     <Button
