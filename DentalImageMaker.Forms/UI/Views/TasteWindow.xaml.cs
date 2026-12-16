@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -8,6 +9,11 @@ namespace DentalImageMaker.Forms.UI.Views;
 public sealed record TasteRow(string SlotId, string Key, string Slot, string Name, int Liked, int Manual)
 {
     public string Counts => Manual > 0 ? $"♥{Liked} ✎{Manual}" : $"♥{Liked}";
+
+    /// <summary>칸별 정렬 열쇠: 화풍을 맨 앞에.</summary>
+    public string SlotSort => SlotId == "style" ? "" : Slot;
+
+    public int Total => Liked + Manual;
 }
 
 /// <summary>
@@ -25,6 +31,7 @@ public partial class TasteWindow
         _rows = new(rows);
         _forget = forget;
         Rows.ItemsSource = _rows;
+        ApplySort();
         Status.Text = _rows.Count == 0 ? "아직 학습된 선택지가 없습니다." : $"학습된 선택지 {_rows.Count}개";
     }
 
@@ -46,6 +53,28 @@ public partial class TasteWindow
         _forget(row);
         _rows.Remove(row);
         Status.Text = $"'{row.Name}' 을(를) 취향에서 뺐습니다.";
+    }
+
+    private void OnSortChanged(object sender, RoutedEventArgs e) => ApplySort();
+
+    /// <summary>칸별: 칸 이름순 → 많이 학습된 순. 좋아요 많은 순: ♥ → ✎ → 칸 이름순.</summary>
+    private void ApplySort()
+    {
+        if (_rows is null || SortByLikes is null)
+            return; // InitializeComponent 중 IsChecked="True" 로 먼저 불린다.
+        var sorts = System.Windows.Data.CollectionViewSource.GetDefaultView(_rows).SortDescriptions;
+        sorts.Clear();
+        if (SortByLikes.IsChecked == true)
+        {
+            sorts.Add(new SortDescription(nameof(TasteRow.Liked), ListSortDirection.Descending));
+            sorts.Add(new SortDescription(nameof(TasteRow.Manual), ListSortDirection.Descending));
+            sorts.Add(new SortDescription(nameof(TasteRow.SlotSort), ListSortDirection.Ascending));
+        }
+        else
+        {
+            sorts.Add(new SortDescription(nameof(TasteRow.SlotSort), ListSortDirection.Ascending));
+            sorts.Add(new SortDescription(nameof(TasteRow.Total), ListSortDirection.Descending));
+        }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();

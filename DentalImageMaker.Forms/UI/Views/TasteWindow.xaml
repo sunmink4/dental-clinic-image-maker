@@ -28,6 +28,33 @@
             TextWrapping="Wrap"
             Text="좋아요(♥) · 직접 생성(✎)으로 쌓여 다음 랜덤에 더 자주 나오는 선택지입니다. '빼기'를 누르면 그 선택지의 기록(좋아요 · 직접 생성 · 삭제)을 지워 처음처럼 보통 확률로 돌아갑니다. 그림 파일은 그대로 둡니다." />
 
+        <!--  정렬: 칸별(기본) · 좋아요 많은 순  -->
+        <StackPanel
+            Margin="0,0,0,8"
+            DockPanel.Dock="Top"
+            Orientation="Horizontal">
+            <TextBlock
+                Margin="0,0,10,0"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="#CCCCCC"
+                Text="정렬" />
+            <RadioButton
+                x:Name="SortBySlot"
+                Margin="0,0,14,0"
+                Checked="OnSortChanged"
+                Content="칸별"
+                Foreground="#DDDDDD"
+                GroupName="TasteSort"
+                IsChecked="True" />
+            <RadioButton
+                x:Name="SortByLikes"
+                Checked="OnSortChanged"
+                Content="좋아요 많은 순"
+                Foreground="#DDDDDD"
+                GroupName="TasteSort" />
+        </StackPanel>
+
         <DockPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
             <TextBlock
                 x:Name="Status"
