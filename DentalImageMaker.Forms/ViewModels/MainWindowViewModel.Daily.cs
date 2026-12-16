@@ -1,6 +1,7 @@
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DentalImageMaker.Forms.UI.Views;
 using DentalImageMaker.Main.Automation;
 using DentalImageMaker.Main.Prompts;
 
@@ -332,6 +333,7 @@ public partial class MainWindowViewModel
             }
             lines.Add("");
             lines.Add("누르면 이 취향(좋아요 · 직접 생성)을 왼쪽 설정에 적용합니다.");
+            lines.Add("학습된 것을 빼려면 ☰ 메뉴 → 취향 관리.");
             return string.Join(Environment.NewLine, lines);
         }
     }
@@ -341,6 +343,48 @@ public partial class MainWindowViewModel
         // 헤어처럼 목록이 성별 따라 바뀌는 칸은 지금 목록에 없을 수 있다.
         var all = slot.Options.Concat(slot.Definition.AllOptions);
         return all.FirstOrDefault(o => o.Key == key)?.Name ?? key;
+    }
+
+    /// <summary>좋아요 · 직접 생성으로 학습된 선택지를 보여 주고, 고른 것을 취향 기록에서 빼는 창(☰ 메뉴).</summary>
+    private void ManageTaste()
+    {
+        var slots = AllSlots.ToDictionary(s => s.Id);
+        var rows = _settings.DailyHistory.Where(IsPositive)
+            .SelectMany(e => e.Picks.Select(p => (p.Key, p.Value, e.Liked)))
+            .Where(p => p.Key != ModeKey && !string.IsNullOrEmpty(p.Value))
+            .GroupBy(p => (SlotId: p.Key, Key: p.Value))
+            .Select(g =>
+            {
+                var liked = g.Count(p => p.Liked);
+                string slotName, name;
+                if (g.Key.SlotId == StyleKey)
+                    (slotName, name) = ("화풍", g.Key.Key);
+                else if (slots.TryGetValue(g.Key.SlotId, out var slot))
+                    (slotName, name) = ($"{slot.Group} · {slot.Title}", OptionName(slot, g.Key.Key));
+                else
+                    (slotName, name) = (g.Key.SlotId, g.Key.Key); // 지금 팩에 없는 칸
+                return new TasteRow(g.Key.SlotId, g.Key.Key, slotName, name, liked, g.Count() - liked);
+            })
+            .OrderBy(r => r.Slot == "화풍" ? "" : r.Slot)
+            .ThenByDescending(r => r.Liked + r.Manual)
+            .ToList();
+
+        var window = new TasteWindow(rows, ForgetTaste) { Owner = System.Windows.Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
+    /// <summary>
+    /// 한 선택지를 취향 기록에서 뺀다: 모든 기록의 조합에서 그 칸 값을 지워 좋아요 · 직접 생성 · 삭제 어느 쪽으로도 세지 않는다
+    /// (다음 랜덤에서 보통 확률로 돌아간다). 그림의 다른 칸 기록과 ♡ 표시는 그대로 둔다.
+    /// </summary>
+    private void ForgetTaste(TasteRow row)
+    {
+        foreach (var entry in _settings.DailyHistory)
+            if (entry.Picks.TryGetValue(row.SlotId, out var key) && key == row.Key)
+                entry.Picks.Remove(row.SlotId);
+        _settings.Save();
+        OnPropertyChanged(nameof(TasteSummary));
+        Status = $"'{row.Name}' 을(를) 취향 기록에서 뺐습니다.";
     }
 
     /// <summary>칸마다 좋아요를 가장 많이 받은 선택지를 화면 설정에 넣는다.</summary>

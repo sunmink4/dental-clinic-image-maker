@@ -606,6 +606,7 @@ public partial class MainWindowViewModel : ObservableObject
             case "panel": IsSettingsPanelOpen = !IsSettingsPanelOpen; break;
             case "layout": EditLayout(); break;
             case "lists": EditLists(null); break;
+            case "taste": ManageTaste(); break;
             case "pack": OpenPromptPack(); break;
             case "sites": OpenSiteSettings(); break;
         }
