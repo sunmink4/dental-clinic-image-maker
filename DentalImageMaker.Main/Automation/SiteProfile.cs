@@ -14,7 +14,7 @@ public sealed class SiteProfile
     /// 기본 선택자 판. 앱이 고친 기본값을 내보내면 올린다. sites.json 의 판이 이보다 낮으면
     /// (손으로 고친 게 아니라 예전 기본값이므로) 새 기본값으로 덮어쓴다.
     /// </summary>
-    public const int CurrentRevision = 2;
+    public const int CurrentRevision = 5;
 
     public int Revision { get; set; }
 
@@ -47,6 +47,12 @@ public sealed class SiteProfile
     /// <summary>응답 안의 원본 다운로드 버튼. 있으면 이걸로 받고, 없으면 이미지 주소를 직접 받아 온다.</summary>
     public string[] DownloadButton { get; set; } = [];
 
+    /// <summary>다운로드가 그림의 '옵션 더보기' 메뉴 안에 있을 때 그 메뉴를 여는 버튼(DownloadButton 이 없을 때 쓴다).</summary>
+    public string[] DownloadMenuButton { get; set; } = [];
+
+    /// <summary>열린 메뉴에서 이 글자가 들어 있는 항목을 누른다.</summary>
+    public string[] DownloadMenuItemText { get; set; } = [];
+
     /// <summary>답변에 이 문구가 있으면 한도 초과로 보고 대기열을 멈춘다.</summary>
     public string[] LimitPhrases { get; set; } = [];
 
@@ -54,22 +60,28 @@ public sealed class SiteProfile
     {
         Revision = CurrentRevision,
         HomeUrl = "https://gemini.google.com/app",
+        // 2026-12: Gemini 화면이 새로 짜여 rich-textarea · model-response 같은 태그가 빠지고 data-test-id 가 붙었다.
         PromptBox =
         [
+            "[data-test-id='prompt-input'][contenteditable='true']",
             "rich-textarea div.ql-editor[contenteditable='true']",
             "div[contenteditable='true'][aria-label*='프롬프트']",
             "div[contenteditable='true'][aria-label*='prompt' i]",
         ],
         SendButton =
         [
+            "button[data-test-id='send-button']:not([disabled])",
             "button.send-button:not([disabled])",
             "button[aria-label='메시지 보내기']",
             "button[aria-label='Send message']",
         ],
         BusyIndicator =
         [
-            "button[aria-label*='중지']",
-            "button[aria-label*='Stop' i]",
+            // 글자로 찾는 선택자는 왼쪽 채팅 목록(채팅 제목이 붙은 '옵션 더보기' 버튼)을 빼야 한다.
+            // 'Stop-Motion …' 같은 제목의 채팅이 있으면 늘 생성 중으로 보여 그림을 받지 않았다(2026-12).
+            "button[data-test-id='stop-button']",
+            "button[aria-label*='중지']:not([data-test-id='side-nav'] button):not([data-test-id='actions-menu-button'])",
+            "button[aria-label*='Stop' i]:not([data-test-id='side-nav'] button):not([data-test-id='actions-menu-button'])",
             "model-response .loading-content-spinner-container",
         ],
         UploadMenuButton =
@@ -78,10 +90,24 @@ public sealed class SiteProfile
             "button[aria-label*='업로드']",
             "button[aria-label*='upload' i]",
         ],
-        FileInput = ["input[type='file'][accept^='image/']", "input[type='file']"],
-        AttachmentPreview = ["uploader-file-preview", ".file-preview-container img", "img[data-test-id='image-preview']"],
-        ResponseContainer = ["model-response"],
-        GeneratedImage = ["img.image.loaded"],
+        FileInput = ["input[type='file'][multiple]", "input[type='file'][accept^='image/']", "input[type='file']"],
+        AttachmentPreview =
+        [
+            "uploader-file-preview",
+            ".file-preview-container img",
+            "img[data-test-id='image-preview']",
+            "[data-test-id*='preview']",
+            "[data-test-id='prompt-input'] ~ * img[src^='blob:']",
+            "img[src^='blob:']",
+        ],
+        ResponseContainer = ["[data-test-id='model-response']", "model-response"],
+        // 그림 주소가 lh3.google.com 일 때도, blob: 일 때도 있다(2026-12).
+        GeneratedImage =
+        [
+            "[data-test-id='model-response'] img[src^='https://lh3.']",
+            "[data-test-id='model-response'] img[src^='blob:']",
+            "img.image.loaded",
+        ],
         GeneratedVideo = ["video"],
         DownloadButton =
         [
@@ -89,6 +115,8 @@ public sealed class SiteProfile
             "button[aria-label*='다운로드']",
             "button[aria-label*='Download' i]",
         ],
+        DownloadMenuButton = ["button[data-test-id='image-overflow-menu-button']"],
+        DownloadMenuItemText = ["다운로드", "Download"],
         LimitPhrases = ["한도", "더 이상", "limit", "내일 다시", "재설정되는 대로"],
     };
 

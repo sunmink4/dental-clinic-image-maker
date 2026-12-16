@@ -119,7 +119,8 @@ public sealed class WebChatAutomation(AiProvider provider, SiteProfile site)
         var files = new List<string>();
 
         // 다운로드 버튼이 있으면(Gemini) 원본 크기로 받는다. 버튼은 마우스를 올려야 보이지만 JS click 은 상관없다.
-        if (Site.DownloadButton.Length > 0)
+        // 버튼이 없고 '옵션 더보기' 메뉴 안에 다운로드가 있으면(2026-12 Gemini) 메뉴를 열고 그 항목을 누른다.
+        if (Site.DownloadButton.Length > 0 || Site.DownloadMenuButton.Length > 0)
         {
             var path = await page.CaptureDownloadAsync(
                 request.OutputPathWithoutExtension,
@@ -132,9 +133,21 @@ public sealed class WebChatAutomation(AiProvider provider, SiteProfile site)
                       media.forEach(m => m.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
                       const buttons = {{PageDriver.Js(Site.DownloadButton)}}.flatMap(s => [...last.querySelectorAll(s)]);
                       const button = buttons[buttons.length - 1];
-                      if (!button) return false;
-                      button.click();
-                      return true;
+                      if (button) { button.click(); return true; }
+                      return (async () => {
+                        const menus = {{PageDriver.Js(Site.DownloadMenuButton)}}.flatMap(s => [...last.querySelectorAll(s)]);
+                        const menu = menus[menus.length - 1];
+                        if (!menu) return false;
+                        menu.click();
+                        const words = {{PageDriver.Js(Site.DownloadMenuItemText)}};
+                        for (let i = 0; i < 20; i++) {
+                          await new Promise(r => setTimeout(r, 150));
+                          const items = [...document.querySelectorAll("[role='menuitem'], [role='menu'] button")];
+                          const item = items.find(e => words.some(w => e.textContent.includes(w)));
+                          if (item) { item.click(); return true; }
+                        }
+                        return false;
+                      })();
                     })()
                     """),
                 TimeSpan.FromSeconds(60), ct);
