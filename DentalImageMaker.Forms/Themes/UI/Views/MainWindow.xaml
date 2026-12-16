@@ -1107,7 +1107,7 @@
                                         VerticalAlignment="Center"
                                         FontSize="12"
                                         Foreground="#9CDCFE"
-                                        Text="{Binding OutputFolder, StringFormat=결과  —  {0}}"
+                                        Text="{Binding TodayFolder, StringFormat=결과  —  {0}}"
                                         TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                                 <!--  마우스 휠로 좌우 스크롤(HorizontalWheel)  -->

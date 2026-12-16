@@ -20,6 +20,18 @@ public sealed class AppSettings
     /// <summary>받은 그림·영상을 날짜별 하위 폴더로 저장하는 곳.</summary>
     public string OutputFolder { get; set; } = DefaultOutputFolder;
 
+    /// <summary>
+    /// 날짜 폴더(yyyyMMdd)를 저장 폴더로 골랐으면 그 위 폴더로 바꾼다.
+    /// 그대로 두면 날짜 폴더 안에 날짜 폴더가 또 생겨(…\20261216\20261216) 그림이 엉뚱한 곳에 쌓인다.
+    /// </summary>
+    public static string OutputRoot(string folder)
+    {
+        var trimmed = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var name = Path.GetFileName(trimmed);
+        var parent = Path.GetDirectoryName(trimmed);
+        return name.Length == 8 && name.All(char.IsAsciiDigit) && !string.IsNullOrEmpty(parent) ? parent : folder;
+    }
+
     public AiProvider LastProvider { get; set; } = AiProvider.Gemini;
 
     /// <summary>프롬프트에 주인공 치과의사 묘사를 넣을지.</summary>
@@ -78,6 +90,7 @@ public sealed class AppSettings
                 {
                     if (string.IsNullOrWhiteSpace(loaded.OutputFolder))
                         loaded.OutputFolder = DefaultOutputFolder;
+                    loaded.OutputFolder = OutputRoot(loaded.OutputFolder);
                     if (loaded.MaxConsecutiveFailures < 1)
                         loaded.MaxConsecutiveFailures = 3;
                     if (loaded.DailyCount < 1)

@@ -631,7 +631,20 @@ public partial class MainWindowViewModel : ObservableObject
     private string _outputName = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TodayFolder))]
     private string _outputFolder;
+
+    /// <summary>오늘 받은 그림이 들어갈 날짜 폴더(저장 폴더\yyyyMMdd).</summary>
+    public string TodayFolder => Path.Combine(OutputFolder, DateTime.Now.ToString("yyyyMMdd"));
+
+    /// <summary>오늘 날짜 폴더가 없으면 만든다(날짜가 바뀐 뒤 처음 생성할 때 새 폴더가 생긴다).</summary>
+    private string EnsureTodayFolder()
+    {
+        var folder = TodayFolder;
+        Directory.CreateDirectory(folder);
+        OnPropertyChanged(nameof(TodayFolder));
+        return folder;
+    }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(GenerateCommand), nameof(RunQueueCommand), nameof(StopCommand), nameof(MakeDailyCommand))]
@@ -906,8 +919,7 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenOutputFolder()
     {
-        Directory.CreateDirectory(OutputFolder);
-        OpenPath(OutputFolder);
+        OpenPath(EnsureTodayFolder());
     }
 
     [RelayCommand]
@@ -916,7 +928,7 @@ public partial class MainWindowViewModel : ObservableObject
         var dialog = new OpenFolderDialog { Title = "저장 폴더", InitialDirectory = OutputFolder };
         if (dialog.ShowDialog() != true)
             return;
-        OutputFolder = dialog.FolderName;
+        OutputFolder = AppSettings.OutputRoot(dialog.FolderName);
         _settings.OutputFolder = OutputFolder;
         _settings.Save();
     }
@@ -1072,7 +1084,7 @@ public partial class MainWindowViewModel : ObservableObject
                 ProviderShown?.Invoke(item.Provider);
 
                 item.Status = JobStatus.Running;
-                var folder = Path.Combine(OutputFolder, DateTime.Now.ToString("yyyyMMdd"));
+                var folder = EnsureTodayFolder();
                 var request = new GenerationRequest
                 {
                     Prompt = item.Prompt,
@@ -1108,7 +1120,7 @@ public partial class MainWindowViewModel : ObservableObject
                 }
             }
 
-            Status = $"끝났습니다. 저장 폴더: {OutputFolder}";
+            Status = $"끝났습니다. 저장 폴더: {TodayFolder}";
         }
         catch (OperationCanceledException)
         {

@@ -70,6 +70,7 @@ public partial class MainWindowViewModel
         // 치과 상황 → 환자 입안 순으로 번갈아 만든다.
         // 조합은 화면의 칸 값을 실제로 바꿔 가며 만드므로, 그동안은 저장 · 프롬프트 다시 그리기를 멈추고(_bulkPicking)
         // 한 장마다 창에 차례를 넘겨 멈춘 것처럼 보이지 않게 한다(창을 내리거나 옮길 수 있다).
+        EnsureTodayFolder();
         var count = DailyCount;
         var items = new List<QueueItem>(count);
         _bulkPicking = true;
