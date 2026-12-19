@@ -603,12 +603,12 @@
                         Foreground="#CCCCCC"
                         Text="장" />
                     <!--  장면 비율(치과 상황 : 환자 입안 : 치과 내부). 누르면 칸마다 0~10 으로 바꾸는 창이 뜬다.  -->
+                    <Grid Margin="0,0,8,0">
                     <ToggleButton
-                        x:Name="RatioToggle"
                         Height="26"
-                        Margin="0,0,8,0"
                         Padding="8,0"
                         Content="{Binding RatioLabel}"
+                        IsChecked="{Binding IsRatioOpen, Mode=TwoWay}"
                         ToolTip="{Binding RatioPreview}"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                         <ToggleButton.Template>
@@ -633,9 +633,8 @@
                     </ToggleButton>
                     <Popup
                         AllowsTransparency="True"
-                        IsOpen="{Binding IsChecked, ElementName=RatioToggle, Mode=TwoWay}"
+                        IsOpen="{Binding IsRatioOpen, Mode=TwoWay}"
                         Placement="Bottom"
-                        PlacementTarget="{Binding ElementName=RatioToggle}"
                         StaysOpen="False">
                         <Border
                             Margin="0,4,0,0"
@@ -751,6 +750,7 @@
                             </StackPanel>
                         </Border>
                     </Popup>
+                    </Grid>
                     <Button
                         Height="26"
                         MinWidth="90"

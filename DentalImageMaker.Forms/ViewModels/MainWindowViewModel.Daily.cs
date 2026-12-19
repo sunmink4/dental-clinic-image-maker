@@ -58,6 +58,10 @@ public partial class MainWindowViewModel
 
     private const int MaxRatio = 10;
 
+    /// <summary>타이틀바 비율 창이 열려 있는지(비율 버튼 · 팝업이 함께 쓴다).</summary>
+    [ObservableProperty]
+    private bool _isRatioOpen;
+
     /// <summary>랜덤 생성 비율: 치과 상황(0~10).</summary>
     public int RatioScene
     {
