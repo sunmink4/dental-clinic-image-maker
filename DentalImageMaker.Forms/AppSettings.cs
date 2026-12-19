@@ -49,6 +49,9 @@ public sealed class AppSettings
     /// <summary>만들 장면: false = 치과 상황(진료실 장면), true = 환자 입안(입안 클로즈업).</summary>
     public bool MouthMode { get; set; }
 
+    /// <summary>만들 장면이 치과 내부(사람 없는 공간)인지. 켜져 있으면 MouthMode 보다 앞선다.</summary>
+    public bool InteriorMode { get; set; }
+
     /// <summary>인물 설정 칸에서 고른 값(칸 Id → 선택지 Key). 다음 실행에도 같은 주인공으로 시작한다.</summary>
     public Dictionary<string, string> SlotSelections { get; set; } = [];
 
@@ -67,8 +70,15 @@ public sealed class AppSettings
     /// <summary>대기열이 연속으로 이만큼 실패하면 한도에 걸린 것으로 보고 멈춘다.</summary>
     public int MaxConsecutiveFailures { get; set; } = 3;
 
-    /// <summary>랜덤 생성 장 수(치과 상황 · 환자 입안을 번갈아 반반). 화면에서 바꾼다.</summary>
+    /// <summary>랜덤 생성 장 수(아래 장면 비율로 나눠 번갈아 만든다). 화면에서 바꾼다.</summary>
     public int DailyCount { get; set; } = 10;
+
+    /// <summary>랜덤 생성 장면 비율(치과 상황 : 환자 입안 : 치과 내부, 칸마다 0~10). 장 수를 이 비율로 나눈다.</summary>
+    public int DailyRatioScene { get; set; } = 1;
+
+    public int DailyRatioMouth { get; set; } = 1;
+
+    public int DailyRatioInterior { get; set; } = 1;
 
     /// <summary>왼쪽 상세 설정 패널을 펴 둘지(타이틀바 ☰ 로 접는다).</summary>
     public bool SettingsPanelOpen { get; set; } = true;
@@ -95,6 +105,9 @@ public sealed class AppSettings
                         loaded.MaxConsecutiveFailures = 3;
                     if (loaded.DailyCount < 1)
                         loaded.DailyCount = 10;
+                    loaded.DailyRatioScene = Math.Clamp(loaded.DailyRatioScene, 0, 10);
+                    loaded.DailyRatioMouth = Math.Clamp(loaded.DailyRatioMouth, 0, 10);
+                    loaded.DailyRatioInterior = Math.Clamp(loaded.DailyRatioInterior, 0, 10);
                     return loaded;
                 }
             }

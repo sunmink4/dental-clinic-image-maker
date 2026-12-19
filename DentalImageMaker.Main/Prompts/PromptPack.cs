@@ -40,6 +40,9 @@ public sealed record SlotDefinition(string Id, string Title, string Group, strin
     /// <summary>환자 입안 장면에서 숨기는 칸(입안의 '보는 방향 · 범위'와 겹치는 카메라 시점 · 앵글 · 샷).</summary>
     public bool HiddenInMouthMode { get; init; }
 
+    /// <summary>치과 내부(공간) 장면에서 숨기는 칸(환자를 기준으로 한 카메라 시점 · 앵글 · 샷).</summary>
+    public bool HiddenInInterior { get; init; }
+
     public bool KeepWhenFacesHidden { get; init; }
     public SlotCondition? OmitWhen { get; init; }
     public IReadOnlyList<SlotVariant> Variants { get; init; } = [];
@@ -54,8 +57,32 @@ public sealed record SlotDefinition(string Id, string Title, string Group, strin
     public IEnumerable<PromptOption> AllOptions => Options.Concat(Variants.SelectMany(v => v.Options));
 }
 
-/// <summary>묶음이 어느 장면에서 보이는지. Both = 늘, Scene = 치과 상황 장면만, Mouth = 환자 입안 장면만.</summary>
-public enum GroupMode { Both, Scene, Mouth }
+/// <summary>만들 장면: 치과 상황(진료실 장면) / 환자 입안(입안 클로즈업) / 치과 내부(사람 없는 공간 · 인테리어).</summary>
+public enum SceneTarget { Scene, Mouth, Interior }
+
+/// <summary>
+/// 묶음이 어느 장면에서 보이는지(여럿을 겹칠 수 있다). 팩에 mode 가 없으면 Both = 치과 상황 · 환자 입안.
+/// 팩의 mode 는 "scene" · "mouth" · "interior" · "both" · "all" 이나 그 배열.
+/// </summary>
+[Flags]
+public enum GroupMode
+{
+    Scene = 1,
+    Mouth = 2,
+    Interior = 4,
+    Both = Scene | Mouth,
+    All = Scene | Mouth | Interior,
+}
+
+public static class GroupModeExtensions
+{
+    public static bool Shows(this GroupMode mode, SceneTarget target) => target switch
+    {
+        SceneTarget.Mouth => mode.HasFlag(GroupMode.Mouth),
+        SceneTarget.Interior => mode.HasFlag(GroupMode.Interior),
+        _ => mode.HasFlag(GroupMode.Scene),
+    };
+}
 
 /// <summary>
 /// 묶음 하나. 화면도 이 정의대로 그린다(팩 순서대로, 머리글 · 도움말 · '프롬프트에 넣기' · 초기화 · 아래 설명).
@@ -80,7 +107,10 @@ public sealed record SlotGroup(string Id, string Title, string Subject, IReadOnl
     /// <summary>초기화 버튼을 둘지.</summary>
     public bool Reset { get; init; } = true;
 
-    public GroupMode Mode { get; init; }
+    public GroupMode Mode { get; init; } = GroupMode.Both;
+
+    /// <summary>이 묶음이 보이는 장면에서 칸 문장보다 먼저 붙는 문장(예: 치과 내부 → "치과 실내 공간을 보여 준다").</summary>
+    public string Lead { get; init; } = "";
 
     /// <summary>위쪽(만들 장면 바로 아래, 참고 이미지 위)에 그릴지. 아니면 화풍 아래 본문에 그린다.</summary>
     public bool Top { get; init; }
@@ -225,6 +255,7 @@ public sealed class PromptPack
                 PackSection = OptStr(s, "section") ?? "",
                 VideoOnly = Bool(s, "videoOnly"),
                 HiddenInMouthMode = Bool(s, "hiddenInMouthMode"),
+                HiddenInInterior = Bool(s, "hiddenInInterior"),
                 KeepWhenFacesHidden = Bool(s, "keepWhenFacesHidden"),
                 OmitWhen = s?["omitWhen"] is { } omit ? Condition(omit) : null,
                 Variants = (s?["variants"]?.AsArray() ?? [])
@@ -239,12 +270,8 @@ public sealed class PromptPack
                 Toggle = Bool(g, "toggle"),
                 IncludedByDefault = g?["includedByDefault"] is { } inc ? inc.GetValue<bool>() : true,
                 Reset = g?["reset"] is { } reset ? reset.GetValue<bool>() : true,
-                Mode = (OptStr(g, "mode") ?? "") switch
-                {
-                    "scene" => GroupMode.Scene,
-                    "mouth" => GroupMode.Mouth,
-                    _ => GroupMode.Both,
-                },
+                Mode = ModeOf(g?["mode"]),
+                Lead = OptStr(g, "lead") ?? "",
                 Top = Bool(g, "top"),
                 Extra = OptStr(g, "extra") ?? "",
             };
@@ -273,7 +300,7 @@ public sealed class PromptPack
                 .Select(n => new PromptPreset(Str(n, "name"), Fill(OptStr(n, "text") ?? "")) { IsPhoto = Bool(n, "photo") })
                 .ToList(),
             Rules = Array(root, "rules")
-                .Select(n => new PromptRule(Str(n, "name"), Fill(Str(n, "text")), Bool(n, "on"), Bool(n, "treatmentOnly")))
+                .Select(n => new PromptRule(Str(n, "name"), Fill(Str(n, "text")), Bool(n, "on"), Bool(n, "treatmentOnly"), Bool(n, "skipInInterior")))
                 .ToList(),
             AspectRatios = Array(root, "aspectRatios")
                 .Select(n => new AspectRatio(Str(n, "name"), OptStr(n, "text") ?? ""))
@@ -386,6 +413,26 @@ public sealed class PromptPack
             foreach (var inner in ExpandSets(set, sets, depth + 1))
                 yield return inner;
         }
+    }
+
+    /// <summary>묶음의 mode: 없으면 Both, 문자열 하나나 배열(겹친다).</summary>
+    private static GroupMode ModeOf(JsonNode? n)
+    {
+        static GroupMode One(string name) => name switch
+        {
+            "scene" => GroupMode.Scene,
+            "mouth" => GroupMode.Mouth,
+            "interior" => GroupMode.Interior,
+            "both" => GroupMode.Both,
+            "all" => GroupMode.All,
+            _ => throw new FormatException($"mode 는 scene · mouth · interior · both · all 중 하나입니다: {name}"),
+        };
+        return n switch
+        {
+            null => GroupMode.Both,
+            JsonArray a => a.Select(x => One(x!.GetValue<string>())).Aggregate((GroupMode)0, (m, x) => m | x),
+            _ => One(n.GetValue<string>()),
+        };
     }
 
     private static SlotCondition Condition(JsonNode? n) =>

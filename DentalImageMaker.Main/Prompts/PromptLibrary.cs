@@ -17,8 +17,11 @@ public sealed record PromptPreset(string Name, string Before, string After = "",
     public override string ToString() => Name;
 }
 
-/// <summary>TreatmentOnly: 진료 중 장면에만 맞는 규칙(핸드피스·입 벌림 등). 상담·양치 같은 상황에서는 자동으로 빠진다.</summary>
-public sealed record PromptRule(string Name, string Text, bool DefaultOn, bool TreatmentOnly = false);
+/// <summary>
+/// TreatmentOnly: 진료 중 장면에만 맞는 규칙(핸드피스·입 벌림 등). 상담·양치 같은 상황과 치과 내부 장면에서는 자동으로 빠진다.
+/// SkipInInterior: 사람·치아를 다루는 규칙이라 치과 내부(공간) 장면에서 빠진다(장갑 · 치아 등).
+/// </summary>
+public sealed record PromptRule(string Name, string Text, bool DefaultOn, bool TreatmentOnly = false, bool SkipInInterior = false);
 
 public sealed record AspectRatio(string Name, string Text)
 {

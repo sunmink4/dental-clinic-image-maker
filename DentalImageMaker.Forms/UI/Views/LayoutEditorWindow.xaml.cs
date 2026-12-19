@@ -95,7 +95,7 @@ public partial class LayoutEditorWindow
         if (group is { IsCustom: false })
             lines.Add(group.CanHide
                 ? $"'{group.Title}' 은 기본 묶음이라 이름을 바꾸거나 지울 수 없고 숨기기만 됩니다."
-                : $"'{group.Title}' 은 만들 장면(치과 상황 / 환자 입안)에 묶여 있어 묶음째 숨길 수 없습니다. 칸은 숨길 수 있습니다.");
+                : $"'{group.Title}' 은 만들 장면(치과 상황 / 환자 입안 / 치과 내부)에 묶여 있어 묶음째 숨길 수 없습니다. 칸은 숨길 수 있습니다.");
         if (slot is { IsCustom: false })
             lines.Add($"'{slot.Title}' 은 기본 칸이라 숨기기만 됩니다. 선택지는 고칠 수 있습니다.");
         if (group is { IsCustom: true })

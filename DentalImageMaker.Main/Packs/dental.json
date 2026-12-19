@@ -35,6 +35,23 @@
       ]
     },
     {
+      "id": "interior",
+      "title": "치과 내부",
+      "header": "치과 내부 (공간)",
+      "hint": "사람 없이 치과 공간을 보여 주는 장면(인테리어 · 홈페이지 · 블로그용). 인물 · 진료 묶음은 빠진다.",
+      "mode": "interior",
+      "top": true,
+      "lead": "Subject: the interior space of a present-day South Korean dental clinic, shown as architectural interior photography; the room itself is the subject.",
+      "footer": "카메라 구도는 렌즈·심도만 쓰고, 구도는 위 '구도' 칸에서 고른다.",
+      "slots": [
+        {"id": "interior.space", "title": "공간", "options": "interiorSpaces"},
+        {"id": "interior.style", "title": "인테리어 스타일", "options": "interiorStyles"},
+        {"id": "interior.light", "title": "시간대 · 조명", "options": "interiorLights"},
+        {"id": "interior.people", "title": "사람", "options": "interiorPeople"},
+        {"id": "interior.view", "title": "구도", "options": "interiorViews"}
+      ]
+    },
+    {
       "id": "dentist",
       "title": "치과의사",
       "header": "치과의사 (주인공)",
@@ -117,11 +134,12 @@
     {
       "id": "camera",
       "title": "카메라 구도",
+      "mode": "all",
       "hint": "각도·방향은 숫자를 넣은 별도 문장으로 붙는다",
       "slots": [
-        {"id": "camera.view", "title": "시점", "options": "viewpoints", "hiddenInMouthMode": true},
-        {"id": "camera.angle", "title": "앵글", "options": "angles", "hiddenInMouthMode": true},
-        {"id": "camera.shot", "title": "샷 크기", "options": "shotSizes", "hiddenInMouthMode": true},
+        {"id": "camera.view", "title": "시점", "options": "viewpoints", "hiddenInMouthMode": true, "hiddenInInterior": true},
+        {"id": "camera.angle", "title": "앵글", "options": "angles", "hiddenInMouthMode": true, "hiddenInInterior": true},
+        {"id": "camera.shot", "title": "샷 크기", "options": "shotSizes", "hiddenInMouthMode": true, "hiddenInInterior": true},
         {"id": "camera.lens", "title": "렌즈·심도", "options": "lenses"},
         {"id": "camera.move", "title": "카메라 움직임 (영상)", "options": "cameraMoves", "videoOnly": true}
       ]
@@ -285,12 +303,14 @@
     {
       "name": "치아는 고른 구도에서 보이는 만큼만",
       "text": "Show only the teeth that would naturally be visible from this camera angle and with this mouth opening. Do not twist the head, stretch the lips or distort the mouth to bring hidden teeth into view; teeth from the dental chart that are out of view simply stay hidden.",
-      "on": true
+      "on": true,
+      "skipInInterior": true
     },
     {
       "name": "흰 라텍스 장갑 (마스크·루페는 인물 설정에서)",
       "text": "Dental staff wear white latex gloves.",
-      "on": true
+      "on": true,
+      "skipInInterior": true
     },
     {
       "name": "한국 치과, 한국인",
@@ -332,9 +352,7 @@
     ],
     "dentistAges": [
       {"key": "age.20", "name": "20대 후반", "text": "{who} is in their late 20s, with a fresh youthful look."},
-      {"key": "age.30", "name": "30대", "text": "{who} is in their 30s."},
-      {"key": "age.40", "name": "40대", "text": "{who} is in their 40s, with a warm, mature and experienced look."},
-      {"key": "age.50", "name": "50대", "text": "{who} is in their 50s, with a dignified senior look and a few fine wrinkles."}
+      {"key": "age.30", "name": "30대", "text": "{who} is in their 30s."}
     ],
     "femaleHairs": [
       {"key": "hair.f_low_ponytail", "name": "낮은 포니테일 + 앞머리", "text": "{who}'s hair: dark hair in a low ponytail with soft see-through bangs."},
@@ -525,6 +543,54 @@
       {"key": "pstate.scared", "name": "겁먹은 표정", "text": "{who} looks scared with teary eyes, gripping the armrest."},
       {"key": "pstate.looking", "name": "눈 뜨고 의사 봄", "text": "{who} has eyes open, looking up at the dentist."},
       {"key": "pstate.sitting", "name": "앉아서 상담", "text": "{who} sits upright in the dental chair, mouth closed, listening to the dentist."}
+    ],
+    "interiorSpaces": [
+      {"key": "space.waiting", "name": "대기실 (소파 · 라운지)", "text": "Space: the patient waiting lounge with comfortable sofas, side tables, a few green plants and large windows."},
+      {"key": "space.reception", "name": "접수 · 수납 데스크", "text": "Space: the reception and payment desk at the clinic entrance, with a long counter, a monitor and the waiting area beyond it."},
+      {"key": "space.open_unit", "name": "진료실 (오픈형, 체어 여러 대)", "text": "Space: an open-plan treatment area with several dental unit chairs in a row, separated by low partitions, each with a dental light and a monitor arm."},
+      {"key": "space.private_unit", "name": "개별 진료실 (1인실)", "text": "Space: a private treatment room with a single dental unit chair in the center, an overhead dental light, a monitor arm, a small sink and built-in cabinets."},
+      {"key": "space.consult", "name": "상담실", "text": "Space: a quiet consultation room with a desk, a monitor, a tooth model and two chairs facing each other."},
+      {"key": "space.xray", "name": "엑스레이 · CT실", "text": "Space: the X-ray room with a panoramic and cone-beam CT machine, a lead-lined door and a lead apron hanging on the wall."},
+      {"key": "space.sterilization", "name": "소독 · 멸균실", "text": "Space: the sterilization room with stainless steel counters, autoclaves, ultrasonic cleaners and neatly stacked sealed instrument pouches."},
+      {"key": "space.lab", "name": "기공실", "text": "Space: an in-house dental laboratory with work benches, plaster models, a small milling machine and task lamps."},
+      {"key": "space.hallway", "name": "복도", "text": "Space: a clean hallway connecting the treatment rooms, with doors on both sides and soft indirect ceiling light."},
+      {"key": "space.powder", "name": "파우더룸 · 양치 공간", "text": "Space: a patient powder room with a row of sinks and mirrors for brushing teeth, with paper cups and neat amenities."},
+      {"key": "space.kids", "name": "키즈존", "text": "Space: a kids' play corner in the waiting area with soft mats, low shelves of picture books and rounded toys."},
+      {"key": "space.entrance", "name": "입구 (유리문 안쪽)", "text": "Space: the clinic entrance seen from inside, with glass doors, a shoe-free tiled floor and the reception desk nearby."}
+    ],
+    "interiorStyles": [
+      "none",
+      {"key": "istyle.white", "name": "모던 화이트", "text": "Interior style: clean modern white with glossy surfaces, hidden lighting and minimal decoration."},
+      {"key": "istyle.wood", "name": "우드 내추럴", "text": "Interior style: warm natural wood paneling, light oak furniture and linen textures."},
+      {"key": "istyle.hotel", "name": "호텔 라운지 (고급)", "text": "Interior style: upscale hotel lounge with marble, brass accents, velvet seating and warm indirect lighting."},
+      {"key": "istyle.minimal", "name": "미니멀 그레이 · 콘크리트", "text": "Interior style: minimal gray with exposed concrete, matte black fixtures and clean lines."},
+      {"key": "istyle.nordic", "name": "북유럽 파스텔", "text": "Interior style: Scandinavian with soft pastel colors, rounded furniture and light wood."},
+      {"key": "istyle.kids", "name": "키즈 친화 (알록달록)", "text": "Interior style: playful and child-friendly with bright cheerful colors and rounded shapes."},
+      {"key": "istyle.plants", "name": "플랜테리어 (식물 많이)", "text": "Interior style: biophilic, with many green indoor plants, a moss wall and natural materials."},
+      {"key": "istyle.beige", "name": "따뜻한 베이지 · 간접조명", "text": "Interior style: warm beige and cream tones with curved walls and soft cove lighting."}
+    ],
+    "interiorLights": [
+      "none",
+      {"key": "ilight.day", "name": "낮 자연광 (큰 창)", "text": "Lighting: bright natural daylight streaming through large windows."},
+      {"key": "ilight.morning", "name": "아침 부드러운 빛", "text": "Lighting: soft, cool early-morning light with gentle shadows."},
+      {"key": "ilight.sunset", "name": "늦은 오후 햇살", "text": "Lighting: warm late-afternoon sunlight casting long golden shadows across the floor."},
+      {"key": "ilight.night", "name": "밤 · 영업 끝 (간접조명만)", "text": "Lighting: evening after closing, lit only by warm indirect lights, with dark windows."},
+      {"key": "ilight.clinical", "name": "밝은 진료 조명", "text": "Lighting: even, bright clinical overhead lighting with crisp clean whites."}
+    ],
+    "interiorPeople": [
+      {"key": "ipeople.none", "name": "아무도 없음", "text": "The space is completely empty — no people at all."},
+      {"key": "ipeople.staff", "name": "멀리 직원 한두 명 (흐릿하게)", "text": "One or two staff members appear small in the background, softly out of focus; the space remains the subject."},
+      {"key": "ipeople.patients", "name": "대기 중인 환자 몇 명", "text": "A few patients sit waiting in the background, small in the frame; the space remains the subject."}
+    ],
+    "interiorViews": [
+      "none",
+      {"key": "iview.wide", "name": "와이드 (공간 전체, 눈높이)", "text": "Composition: wide-angle architectural interior shot at eye level showing the whole space, with vertical lines kept straight."},
+      {"key": "iview.corner", "name": "코너에서 대각선 (깊이감)", "text": "Composition: two-point perspective from a corner of the room, looking diagonally across the space for depth."},
+      {"key": "iview.symmetric", "name": "정면 대칭", "text": "Composition: one-point perspective, perfectly symmetrical, looking straight down the center of the space."},
+      {"key": "iview.doorway", "name": "문 너머로 들여다보기", "text": "Composition: looking into the room through an open doorway, the door frame framing the view."},
+      {"key": "iview.high", "name": "높은 시점 (위에서 내려다봄)", "text": "Composition: high vantage point near the ceiling, looking down over the whole room."},
+      {"key": "iview.detail", "name": "디테일 클로즈업 (소품 · 장비)", "text": "Composition: close-up of interior details such as the dental chair upholstery, an instrument tray or a plant, with the room softly blurred behind."},
+      {"key": "iview.isometric", "name": "아이소메트릭 단면 (컷어웨이)", "text": "Composition: isometric cutaway view of the room like a dollhouse, with two walls removed."}
     ],
     "situations": [
       "none",

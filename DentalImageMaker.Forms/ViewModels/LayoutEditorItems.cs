@@ -7,8 +7,8 @@ namespace DentalImageMaker.Forms.ViewModels;
 /// <summary>칸 구성 편집 창의 묶음 하나(치과의사 · 환자 · 내가 만든 보호자 …).</summary>
 public partial class LayoutGroupItem : ObservableObject
 {
-    /// <summary>모드(치과 상황 / 환자 입안)에 묶인 묶음이라 통째로 숨기지 않는다. 칸은 숨길 수 있다.</summary>
-    private static readonly string[] FixedGroups = ["situation", "mouth"];
+    /// <summary>모드(치과 상황 / 환자 입안 / 치과 내부)에 묶인 묶음이라 통째로 숨기지 않는다. 칸은 숨길 수 있다.</summary>
+    private static readonly string[] FixedGroups = ["situation", "mouth", "interior"];
 
     public LayoutGroupItem(string id, string title, string subject, bool isCustom, bool isShown)
     {

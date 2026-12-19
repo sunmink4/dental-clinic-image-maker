@@ -500,7 +500,7 @@
                             </ControlTemplate>
                         </ToggleButton.Template>
                     </ToggleButton>
-                    <!--  랜덤 조합 생성(치과 상황 · 환자 입안 반반). 좋아요 가중치로 뽑는다. 장 수는 옆 스피너로 1~50.  -->
+                    <!--  랜덤 조합 생성(치과 상황 · 환자 입안 · 치과 내부 돌아가며). 좋아요 가중치로 뽑는다. 장 수는 옆 스피너로 1~50.  -->
                     <!--  장 수 스피너: 칸에 직접 적거나 ▲▼(누르고 있으면 반복) · 마우스 휠로 1~50.  -->
                     <Border
                         Width="58"
@@ -602,13 +602,162 @@
                         VerticalAlignment="Center"
                         Foreground="#CCCCCC"
                         Text="장" />
+                    <!--  장면 비율(치과 상황 : 환자 입안 : 치과 내부). 누르면 칸마다 0~10 으로 바꾸는 창이 뜬다.  -->
+                    <ToggleButton
+                        x:Name="RatioToggle"
+                        Height="26"
+                        Margin="0,0,8,0"
+                        Padding="8,0"
+                        Content="{Binding RatioLabel}"
+                        ToolTip="{Binding RatioPreview}"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border
+                                    x:Name="Bd"
+                                    Padding="{TemplateBinding Padding}"
+                                    Background="#3C3C3C"
+                                    CornerRadius="4">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#505050" />
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#7A3B5E" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <Popup
+                        AllowsTransparency="True"
+                        IsOpen="{Binding IsChecked, ElementName=RatioToggle, Mode=TwoWay}"
+                        Placement="Bottom"
+                        PlacementTarget="{Binding ElementName=RatioToggle}"
+                        StaysOpen="False">
+                        <Border
+                            Margin="0,4,0,0"
+                            Padding="12,10"
+                            Background="#252526"
+                            BorderBrush="#555555"
+                            BorderThickness="1"
+                            CornerRadius="4">
+                            <Border.Resources>
+                                <Style x:Key="RatioBox" TargetType="TextBox">
+                                    <Setter Property="Width" Value="36" />
+                                    <Setter Property="Height" Value="24" />
+                                    <Setter Property="Margin" Value="6,0" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Center" />
+                                    <Setter Property="VerticalContentAlignment" Value="Center" />
+                                    <Setter Property="Background" Value="#1E1E1E" />
+                                    <Setter Property="Foreground" Value="White" />
+                                    <Setter Property="CaretBrush" Value="White" />
+                                    <Setter Property="BorderBrush" Value="#555555" />
+                                </Style>
+                                <Style x:Key="RatioStep" TargetType="Button">
+                                    <Setter Property="Width" Value="24" />
+                                    <Setter Property="Height" Value="24" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="Bd" Background="#3C3C3C" CornerRadius="3">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="White" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#505050" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#0078D4" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Border.Resources>
+                            <StackPanel>
+                                <TextBlock
+                                    Margin="0,0,0,8"
+                                    Foreground="#CCCCCC"
+                                    Text="랜덤 생성 장면 비율 (0 이면 안 만듦)" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="30" />
+                                        <RowDefinition Height="30" />
+                                        <RowDefinition Height="30" />
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock VerticalAlignment="Center" Foreground="White" Text="치과 상황" />
+                                    <Button Grid.Column="1" Command="{Binding AdjustRatioCommand}" CommandParameter="scene-" Content="−" Style="{StaticResource RatioStep}" />
+                                    <TextBox Grid.Column="2" Style="{StaticResource RatioBox}" Text="{Binding RatioScene, UpdateSourceTrigger=PropertyChanged}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Up" Command="{Binding AdjustRatioCommand}" CommandParameter="scene+" />
+                                            <KeyBinding Key="Down" Command="{Binding AdjustRatioCommand}" CommandParameter="scene-" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="scene+" Gesture="{x:Static units:WheelGesture.Up}" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="scene-" Gesture="{x:Static units:WheelGesture.Down}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                    <Button Grid.Column="3" Command="{Binding AdjustRatioCommand}" CommandParameter="scene+" Content="+" Style="{StaticResource RatioStep}" />
+
+                                    <TextBlock Grid.Row="1" VerticalAlignment="Center" Foreground="White" Text="환자 입안" />
+                                    <Button Grid.Row="1" Grid.Column="1" Command="{Binding AdjustRatioCommand}" CommandParameter="mouth-" Content="−" Style="{StaticResource RatioStep}" />
+                                    <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource RatioBox}" Text="{Binding RatioMouth, UpdateSourceTrigger=PropertyChanged}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Up" Command="{Binding AdjustRatioCommand}" CommandParameter="mouth+" />
+                                            <KeyBinding Key="Down" Command="{Binding AdjustRatioCommand}" CommandParameter="mouth-" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="mouth+" Gesture="{x:Static units:WheelGesture.Up}" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="mouth-" Gesture="{x:Static units:WheelGesture.Down}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                    <Button Grid.Row="1" Grid.Column="3" Command="{Binding AdjustRatioCommand}" CommandParameter="mouth+" Content="+" Style="{StaticResource RatioStep}" />
+
+                                    <TextBlock Grid.Row="2" VerticalAlignment="Center" Foreground="White" Text="치과 내부"
+                                               Visibility="{Binding HasInteriorScene, Converter={StaticResource BoolToVis}}" />
+                                    <Button Grid.Row="2" Grid.Column="1" Command="{Binding AdjustRatioCommand}" CommandParameter="interior-" Content="−" Style="{StaticResource RatioStep}"
+                                            Visibility="{Binding HasInteriorScene, Converter={StaticResource BoolToVis}}" />
+                                    <TextBox Grid.Row="2" Grid.Column="2" Style="{StaticResource RatioBox}" Text="{Binding RatioInterior, UpdateSourceTrigger=PropertyChanged}"
+                                             Visibility="{Binding HasInteriorScene, Converter={StaticResource BoolToVis}}">
+                                        <TextBox.InputBindings>
+                                            <KeyBinding Key="Up" Command="{Binding AdjustRatioCommand}" CommandParameter="interior+" />
+                                            <KeyBinding Key="Down" Command="{Binding AdjustRatioCommand}" CommandParameter="interior-" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="interior+" Gesture="{x:Static units:WheelGesture.Up}" />
+                                            <MouseBinding Command="{Binding AdjustRatioCommand}" CommandParameter="interior-" Gesture="{x:Static units:WheelGesture.Down}" />
+                                        </TextBox.InputBindings>
+                                    </TextBox>
+                                    <Button Grid.Row="2" Grid.Column="3" Command="{Binding AdjustRatioCommand}" CommandParameter="interior+" Content="+" Style="{StaticResource RatioStep}"
+                                            Visibility="{Binding HasInteriorScene, Converter={StaticResource BoolToVis}}" />
+                                </Grid>
+                                <TextBlock
+                                    Margin="0,8,0,0"
+                                    Foreground="#9CDCFE"
+                                    Text="{Binding RatioPreview}" />
+                                <Button
+                                    Width="Auto"
+                                    Margin="0,8,0,0"
+                                    Padding="10,0"
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding ResetRatioCommand}"
+                                    Content="똑같이(1:1:1)"
+                                    Style="{StaticResource RatioStep}" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
                     <Button
                         Height="26"
                         MinWidth="90"
                         Padding="10,0"
                         Command="{Binding MakeDailyCommand}"
                         Content="🎲 랜덤 생성"
-                        ToolTip="좋아요 가중치로 치과 상황 · 환자 입안 랜덤 조합을 지금 만든다"
+                        ToolTip="좋아요 가중치로 치과 상황 · 환자 입안 · 치과 내부 랜덤 조합을 지금 만든다"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
@@ -670,7 +819,7 @@
                                         Style="{StaticResource DarkRadio}" />
                                 </StackPanel>
 
-                                <!--  만들 장면: 치과 상황(진료실 장면) / 환자 입안(입안 클로즈업). 고른 쪽 칸만 아래에 보인다.  -->
+                                <!--  만들 장면: 치과 상황(진료실 장면) / 환자 입안(입안 클로즈업) / 치과 내부(사람 없는 공간). 고른 쪽 칸만 아래에 보인다.  -->
                                 <TextBlock Style="{StaticResource SectionLabel}" Text="만들 장면" />
                                 <StackPanel Orientation="Horizontal">
                                     <RadioButton
@@ -683,6 +832,12 @@
                                         GroupName="Target"
                                         IsChecked="{Binding IsMouthMode, Mode=TwoWay}"
                                         Style="{StaticResource DarkRadio}" />
+                                    <RadioButton
+                                        Content="치과 내부"
+                                        GroupName="Target"
+                                        IsChecked="{Binding IsInteriorMode, Mode=TwoWay}"
+                                        Style="{StaticResource DarkRadio}"
+                                        ToolTip="사람 없이 대기실 · 진료실 같은 치과 공간(인테리어)을 그린다" />
                                 </StackPanel>
 
                                 <!--  위쪽 묶음(팩의 top: 치과 상황 / 환자 입안). 지금 장면에 맞는 쪽만 보인다.  -->

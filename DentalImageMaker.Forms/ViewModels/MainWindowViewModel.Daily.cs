@@ -8,7 +8,7 @@ using DentalImageMaker.Main.Prompts;
 namespace DentalImageMaker.Forms.ViewModels;
 
 /// <summary>
-/// 랜덤 생성: 버튼을 누르면 N장(기본 10, 치과 상황 · 환자 입안 번갈아)을 랜덤 조합으로 만들고, 결과에 좋아요를 누르면
+/// 랜덤 생성: 버튼을 누르면 N장(기본 10, 치과 상황 · 환자 입안 · 치과 내부 돌아가며)을 랜덤 조합으로 만들고, 결과에 좋아요를 누르면
 /// 그 조합의 선택지가 다음 랜덤에서 더 자주 뽑힌다. 쌓인 좋아요로 '내 취향'을 보여 주고 화면에 적용할 수 있다.
 /// </summary>
 public partial class MainWindowViewModel
@@ -46,6 +46,7 @@ public partial class MainWindowViewModel
             _settings.DailyCount = value;
             _settings.Save();
             OnPropertyChanged();
+            OnRatioChanged();
         }
     }
 
@@ -54,6 +55,120 @@ public partial class MainWindowViewModel
 
     [RelayCommand]
     private void DecreaseDailyCount() => DailyCount--;
+
+    private const int MaxRatio = 10;
+
+    /// <summary>랜덤 생성 비율: 치과 상황(0~10).</summary>
+    public int RatioScene
+    {
+        get => _settings.DailyRatioScene;
+        set => SetRatio(value, _settings.DailyRatioScene, v => _settings.DailyRatioScene = v);
+    }
+
+    /// <summary>랜덤 생성 비율: 환자 입안(0~10).</summary>
+    public int RatioMouth
+    {
+        get => _settings.DailyRatioMouth;
+        set => SetRatio(value, _settings.DailyRatioMouth, v => _settings.DailyRatioMouth = v);
+    }
+
+    /// <summary>랜덤 생성 비율: 치과 내부(0~10). 팩에 치과 내부 묶음이 없으면 쓰지 않는다.</summary>
+    public int RatioInterior
+    {
+        get => _settings.DailyRatioInterior;
+        set => SetRatio(value, _settings.DailyRatioInterior, v => _settings.DailyRatioInterior = v);
+    }
+
+    private void SetRatio(int value, int current, Action<int> store, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        value = Math.Clamp(value, 0, MaxRatio);
+        if (value != current)
+        {
+            store(value);
+            _settings.Save();
+        }
+        OnPropertyChanged(name); // 범위를 벗어난 값을 넣었으면 칸을 바로잡는다.
+        OnRatioChanged();
+    }
+
+    private void OnRatioChanged()
+    {
+        OnPropertyChanged(nameof(RatioLabel));
+        OnPropertyChanged(nameof(RatioPreview));
+    }
+
+    /// <summary>"상황+" · "입안-" 처럼 칸 이름과 +/- 를 받아 비율을 1씩 바꾼다(▲▼ · 마우스 휠).</summary>
+    [RelayCommand]
+    private void AdjustRatio(string arg)
+    {
+        var delta = arg.EndsWith('+') ? 1 : -1;
+        switch (arg.TrimEnd('+', '-'))
+        {
+            case "scene": RatioScene += delta; break;
+            case "mouth": RatioMouth += delta; break;
+            case "interior": RatioInterior += delta; break;
+        }
+    }
+
+    [RelayCommand]
+    private void ResetRatio()
+    {
+        RatioScene = 1;
+        RatioMouth = 1;
+        RatioInterior = 1;
+    }
+
+    /// <summary>팩에 치과 내부 묶음이 있어 랜덤에 치과 내부를 넣을 수 있는지.</summary>
+    public bool HasInteriorScene => Pack.Groups.Any(g => g.Mode == GroupMode.Interior && !g.Hidden);
+
+    /// <summary>타이틀바 비율 버튼 글자, 예: "비율 4:3:3".</summary>
+    public string RatioLabel => HasInteriorScene
+        ? $"비율 {RatioScene}:{RatioMouth}:{RatioInterior}"
+        : $"비율 {RatioScene}:{RatioMouth}";
+
+    /// <summary>지금 장 수 · 비율로 실제 몇 장씩 나오는지, 예: "10장 → 치과 상황 4 · 환자 입안 3 · 치과 내부 3".</summary>
+    public string RatioPreview
+    {
+        get
+        {
+            var plan = DailyPlan(DailyCount);
+            var parts = SceneRatios().Select(r => $"{SceneName(r.Scene)} {plan.Count(p => p == r.Scene)}");
+            return $"{DailyCount}장 → {string.Join(" · ", parts)}";
+        }
+    }
+
+    /// <summary>장면마다 비율. 모두 0 이면 똑같이(1:1:1) 본다.</summary>
+    private List<(SceneTarget Scene, int Weight)> SceneRatios()
+    {
+        var list = new List<(SceneTarget, int)> { (SceneTarget.Scene, RatioScene), (SceneTarget.Mouth, RatioMouth) };
+        if (HasInteriorScene)
+            list.Add((SceneTarget.Interior, RatioInterior));
+        if (list.All(r => r.Item2 == 0))
+            list = list.Select(r => (r.Item1, 1)).ToList();
+        return list;
+    }
+
+    /// <summary>
+    /// count 장을 비율대로 나누고(남는 장은 나머지가 큰 장면부터, 같으면 앞 장면부터) 골고루 섞은 장면 순서.
+    /// 1:1:1 이면 예전처럼 상황 → 입안 → 내부 순으로 돌아간다(10장이면 4 · 3 · 3).
+    /// </summary>
+    private List<SceneTarget> DailyPlan(int count)
+    {
+        var ratios = SceneRatios();
+        var total = ratios.Sum(r => r.Weight);
+        var counts = ratios.Select(r => count * r.Weight / total).ToArray();
+        var order = ratios.Select((r, i) => (i, Rem: count * r.Weight % total))
+            .Where(x => ratios[x.i].Weight > 0)
+            .OrderByDescending(x => x.Rem).ThenBy(x => x.i).Select(x => x.i).ToList();
+        for (var k = 0; counts.Sum() < count; k++)
+            counts[order[k % order.Count]]++;
+
+        // 장면마다 자기 몫을 고르게 펼쳐(j+0.5)/n 자리에 놓고 자리 순으로 줄 세운다.
+        return ratios.SelectMany((r, i) => Enumerable.Range(0, counts[i]).Select(j => (Pos: (j + 0.5) / counts[i], i, r.Scene)))
+            .OrderBy(x => x.Pos).ThenBy(x => x.i)
+            .Select(x => x.Scene)
+            .ToList();
+    }
 
     private static string Today => DateTime.Now.ToString("yyyy-MM-dd");
 
@@ -68,11 +183,12 @@ public partial class MainWindowViewModel
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task MakeDailyAsync()
     {
-        // 치과 상황 → 환자 입안 순으로 번갈아 만든다.
+        // 치과 상황 → 환자 입안 → 치과 내부 순으로 돌아가며 만든다(팩에 치과 내부 묶음이 없으면 둘만).
         // 조합은 화면의 칸 값을 실제로 바꿔 가며 만드므로, 그동안은 저장 · 프롬프트 다시 그리기를 멈추고(_bulkPicking)
         // 한 장마다 창에 차례를 넘겨 멈춘 것처럼 보이지 않게 한다(창을 내리거나 옮길 수 있다).
         EnsureTodayFolder();
         var count = DailyCount;
+        var plan = DailyPlan(count);
         var items = new List<QueueItem>(count);
         _bulkPicking = true;
         try
@@ -82,7 +198,7 @@ public partial class MainWindowViewModel
             {
                 Status = $"랜덤 조합 고르는 중… {i + 1}/{count}";
                 await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-                items.Add(CreateRandomItem(i + 1, i % 2 == 1, taste));
+                items.Add(CreateRandomItem(i + 1, plan[i], taste));
             }
         }
         finally
@@ -90,23 +206,23 @@ public partial class MainWindowViewModel
             _bulkPicking = false;
             OnPropertyChanged(nameof(FinalPrompt));
         }
-        Status = $"랜덤 {count}장(치과 상황 · 환자 입안)을 만듭니다. 마음에 드는 그림에 ♡ 를 누르면 취향이 쌓입니다.";
+        Status = $"랜덤 {RatioPreview}을 만듭니다. 마음에 드는 그림에 ♡ 를 누르면 취향이 쌓입니다.";
         await RunItemsAsync(items);
     }
 
     /// <summary>
     /// 칸마다 좋아요 가중치로 선택지를 뽑아 프롬프트를 만든다. 화면에서 고른 값은 끝나면 그대로 되돌린다.
-    /// mouthMode 면 '환자 입안', 아니면 '치과 상황' 장면. 첨부·이어서 보내기·내용 칸은 비운 채 만든다.
+    /// target 장면(치과 상황 / 환자 입안 / 치과 내부)으로 만든다. 첨부·이어서 보내기·내용 칸은 비운 채 만든다.
     /// </summary>
-    private QueueItem CreateRandomItem(int index, bool mouthMode, IReadOnlyDictionary<(string, string), Taste> taste)
+    private QueueItem CreateRandomItem(int index, SceneTarget scene, IReadOnlyDictionary<(string, string), Taste> taste)
     {
         var slots = AllSlots.ToList();
         var snapshot = slots.Select(s => (Slot: s, s.Selected)).ToList();
-        var (mouth, video, cont, free, style) = (IsMouthMode, IsVideoKind, ContinueChat, FreeText, SelectedStyle);
+        var (target, video, cont, free, style) = (SceneTarget, IsVideoKind, ContinueChat, FreeText, SelectedStyle);
         var refs = References.ToList();
         try
         {
-            IsMouthMode = mouthMode;
+            SceneTarget = scene;
             IsVideoKind = false;
             ContinueChat = false;
             FreeText = "";
@@ -128,7 +244,7 @@ public partial class MainWindowViewModel
 
             return new QueueItem
             {
-                Name = $"daily_{(mouthMode ? "mouth" : "scene")}_{DateTime.Now:yyyyMMdd_HHmmss}_{index}",
+                Name = $"daily_{SceneKey(scene)}_{DateTime.Now:yyyyMMdd_HHmmss}_{index}",
                 Prompt = FinalPrompt,
                 Provider = Provider,
                 Kind = GenerationKind.Image,
@@ -138,7 +254,7 @@ public partial class MainWindowViewModel
         }
         finally
         {
-            IsMouthMode = mouth;
+            SceneTarget = target;
             IsVideoKind = video;
             ContinueChat = cont;
             FreeText = free;
@@ -159,13 +275,27 @@ public partial class MainWindowViewModel
     {
         var picks = new Dictionary<string, string>
         {
-            [ModeKey] = IsMouthMode ? "mouth" : "scene",
+            [ModeKey] = SceneKey(SceneTarget),
             [StyleKey] = SelectedStyle?.Name ?? "",
         };
         foreach (var slot in AllSlots.Where(s => s.IsVisible && !s.VideoOnly))
             picks[slot.Id] = slot.Selected.Key;
         return picks;
     }
+
+    private static string SceneKey(SceneTarget t) => t switch
+    {
+        SceneTarget.Mouth => "mouth",
+        SceneTarget.Interior => "interior",
+        _ => "scene",
+    };
+
+    private static string SceneName(SceneTarget t) => t switch
+    {
+        SceneTarget.Mouth => "환자 입안",
+        SceneTarget.Interior => "치과 내부",
+        _ => "치과 상황",
+    };
 
     /// <summary>좋아요를 누른 것, 또는 직접 생성하고 지우지 않은 것 — 취향으로 치는 기록.</summary>
     private static bool IsPositive(TasteEntry e) => e.Liked || (e.Manual && !e.Deleted);

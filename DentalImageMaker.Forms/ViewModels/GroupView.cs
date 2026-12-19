@@ -12,7 +12,7 @@ namespace DentalImageMaker.Forms.ViewModels;
 public partial class GroupView : ObservableObject
 {
     private readonly Action _changed;
-    private bool _isMouthMode;
+    private SceneTarget _target;
 
     public GroupView(SlotGroup group, IReadOnlyList<OptionSlot> slots, bool isIncluded, IRelayCommand<OptionSlot> pickOption,
         Action<IReadOnlyList<OptionSlot>> reset, Action changed)
@@ -56,13 +56,8 @@ public partial class GroupView : ObservableObject
 
     partial void OnIsIncludedChanged(bool value) => _changed();
 
-    /// <summary>지금 장면(치과 상황 / 환자 입안)에서 이 묶음을 그릴지.</summary>
-    public bool IsModeShown => !Group.Hidden && Group.Mode switch
-    {
-        GroupMode.Scene => !_isMouthMode,
-        GroupMode.Mouth => _isMouthMode,
-        _ => true,
-    };
+    /// <summary>지금 장면(치과 상황 / 환자 입안 / 치과 내부)에서 이 묶음을 그릴지.</summary>
+    public bool IsModeShown => !Group.Hidden && Group.Mode.Shows(_target);
 
     /// <summary>
     /// 묶음을 통째로 보일지: 칸 구성 편집에서 숨기지 않았고, 지금 장면에 맞고, 보이는 칸이나 치식 차트가 있을 때
@@ -70,9 +65,9 @@ public partial class GroupView : ObservableObject
     /// </summary>
     public bool IsShown => IsModeShown && (HasToothChart || Slots.Any(s => s.IsVisible));
 
-    public void SetMode(bool isMouthMode)
+    public void SetMode(SceneTarget target)
     {
-        _isMouthMode = isMouthMode;
+        _target = target;
         OnPropertyChanged(nameof(IsModeShown));
         OnPropertyChanged(nameof(IsShown));
     }

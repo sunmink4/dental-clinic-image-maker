@@ -32,7 +32,7 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var rule in Rules)
             HookRule(rule);
         // 저장해 둔 인물 설정을 되살린다(헤어처럼 다른 칸에 따라 바뀌는 목록은 그 칸을 먼저 고른 뒤 맞춘다).
-        _isMouthMode = settings.MouthMode;
+        _sceneTarget = settings.InteriorMode ? SceneTarget.Interior : settings.MouthMode ? SceneTarget.Mouth : SceneTarget.Scene;
         InitSlots();
 
         foreach (var tooth in AllTeeth)
@@ -171,7 +171,7 @@ public partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(FinalPrompt));
         })).ToList();
         foreach (var view in views)
-            view.SetMode(IsMouthMode);
+            view.SetMode(SceneTarget);
         return views;
     }
 
@@ -198,7 +198,7 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IncludePatient => IsIncluded("patient");
 
     /// <summary>프롬프트 조립에서 자리를 따로 정해 둔 기본 묶음. 그 밖의 묶음(사용자 · 팩에 새로 더한 묶음)은 인물 뒤에 붙는다.</summary>
-    private static readonly string[] KnownGroups = ["situation", "dentist", "hygienist", "patient", "treatment", "mouth", "camera"];
+    private static readonly string[] KnownGroups = ["situation", "dentist", "hygienist", "patient", "treatment", "mouth", "interior", "camera"];
 
     /// <summary>칸 구성 편집에서 숨긴 칸이거나 숨긴 묶음의 칸인지.</summary>
     private bool IsLayoutHidden(OptionSlot slot) =>
@@ -236,6 +236,9 @@ public partial class MainWindowViewModel : ObservableObject
     /// <summary>환자 입안 모드의 칸: 범위·방향·머리 방향·고개 돌림·벌림·볼 당김·손. 이 모드에서는 카메라의 시점·앵글·샷을 숨긴다(겹치므로).</summary>
     public IReadOnlyList<OptionSlot> MouthSlots => Groups["mouth"];
 
+    /// <summary>치과 내부(공간) 장면의 칸: 공간 · 인테리어 스타일 · 조명 · 사람 · 구도. 팩에 없으면(예전 사용자 팩) 빈 목록.</summary>
+    public IReadOnlyList<OptionSlot> InteriorSlots => Groups.GetValueOrDefault("interior") ?? [];
+
     /// <summary>카메라 구도 칸들. 칸을 누르면 예제 그림 카드가 있는 선택 창이 뜬다.</summary>
     public IReadOnlyList<OptionSlot> CameraSlots => Groups["camera"];
 
@@ -252,18 +255,30 @@ public partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FinalPrompt))]
     private bool _showToothChart = true;
 
-    /// <summary>만들 장면. false = 치과 상황(진료실 장면), true = 환자 입안(입안 클로즈업).</summary>
+    /// <summary>만들 장면: 치과 상황(진료실 장면) / 환자 입안(입안 클로즈업) / 치과 내부(사람 없는 공간).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSceneMode), nameof(FinalPrompt), nameof(ReferenceLabel))]
-    private bool _isMouthMode;
+    [NotifyPropertyChangedFor(nameof(IsSceneMode), nameof(IsMouthMode), nameof(IsInteriorMode), nameof(FinalPrompt), nameof(ReferenceLabel))]
+    private SceneTarget _sceneTarget;
 
     public bool IsSceneMode
     {
-        get => !IsMouthMode;
-        set => IsMouthMode = !value;
+        get => SceneTarget == SceneTarget.Scene;
+        set { if (value) SceneTarget = SceneTarget.Scene; }
     }
 
-    partial void OnIsMouthModeChanged(bool value)
+    public bool IsMouthMode
+    {
+        get => SceneTarget == SceneTarget.Mouth;
+        set { if (value) SceneTarget = SceneTarget.Mouth; }
+    }
+
+    public bool IsInteriorMode
+    {
+        get => SceneTarget == SceneTarget.Interior;
+        set { if (value) SceneTarget = SceneTarget.Interior; }
+    }
+
+    partial void OnSceneTargetChanged(SceneTarget value)
     {
         ApplySituation();
         SaveCharacter();
@@ -276,25 +291,22 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private void ApplySituation()
     {
-        var hidden = IsMouthMode
-            ? []
-            : PromptLibrary.SituationHiddenSlots.GetValueOrDefault(Situation.Selected.Key) ?? [];
+        var hidden = SceneTarget == SceneTarget.Scene
+            ? PromptLibrary.SituationHiddenSlots.GetValueOrDefault(Situation.Selected.Key) ?? []
+            : [];
         foreach (var group in Pack.Groups)
         {
-            var modeShown = group.Mode switch
-            {
-                GroupMode.Scene => !IsMouthMode,
-                GroupMode.Mouth => IsMouthMode,
-                _ => true,
-            };
+            var modeShown = group.Mode.Shows(SceneTarget);
             foreach (var slot in Groups[group.Id].Where(s => !s.VideoOnly))
-                slot.IsVisible = modeShown && !hidden.Contains(slot.Id) && !(IsMouthMode && slot.Definition.HiddenInMouthMode);
+                slot.IsVisible = modeShown && !hidden.Contains(slot.Id)
+                    && !(IsMouthMode && slot.Definition.HiddenInMouthMode)
+                    && !(IsInteriorMode && slot.Definition.HiddenInInterior);
         }
         foreach (var slot in AllSlots.Where(s => IsLayoutHidden(s) || IsOmitted(s)))
             slot.IsVisible = false;
         foreach (var view in GroupViews)
-            view.SetMode(IsMouthMode);
-        ShowToothChart = !Pack.Group("patient").Hidden && !hidden.Contains(PromptLibrary.ToothChartId);
+            view.SetMode(SceneTarget);
+        ShowToothChart = !IsInteriorMode && !Pack.Group("patient").Hidden && !hidden.Contains(PromptLibrary.ToothChartId);
         OnPropertyChanged(nameof(FinalPrompt));
     }
 
@@ -410,6 +422,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (_bulkPicking)
             return; // 랜덤 조합을 고르는 중엔 값이 끝나면 되돌아가니 저장하지 않는다.
         _settings.MouthMode = IsMouthMode;
+        _settings.InteriorMode = IsInteriorMode;
         foreach (var group in GroupViews.Where(g => g.HasToggle))
             _settings.IncludeGroups[group.Id] = group.IsIncluded;
         // 예전 판으로 돌아가도 이어지게 옛 칸에도 적어 둔다.
@@ -483,6 +496,8 @@ public partial class MainWindowViewModel : ObservableObject
         ColorSwatch.ClearCache();
         RebuildSlots();
         SaveCharacter();
+        OnPropertyChanged(nameof(HasInteriorScene));
+        OnRatioChanged();
         Status = PromptLibrary.LoadError ?? "저장해 바로 반영했습니다.";
     }
 
@@ -509,9 +524,12 @@ public partial class MainWindowViewModel : ObservableObject
         // 상황·진료 내용·치식을 먼저 둬야 모델이 '무엇을 그리는지'를 놓치지 않는다.
         // 숨긴 칸(지금 상황에 맞지 않는 칸)은 고른 값이 남아 있어도 넣지 않는다.
         // 입안 범위는 상황 바로 뒤에 둔다: 화면에 어디까지 들어오는지가 가장 먼저 정해져야 한다.
-        foreach (var slot in SituationSlots.Concat(MouthSlots).Concat(TreatmentSlots).Where(s => s.IsVisible))
+        // 지금 장면에 보이는 묶음의 머리 문장(팩의 lead, 예: 치과 내부 → 공간이 주제)을 맨 앞에 둔다.
+        foreach (var group in GroupViews.Where(g => g.IsModeShown && g.IsIncluded && !string.IsNullOrWhiteSpace(g.Group.Lead)))
+            yield return group.Group.Lead;
+        foreach (var slot in SituationSlots.Concat(MouthSlots).Concat(InteriorSlots).Concat(TreatmentSlots).Where(s => s.IsVisible))
             yield return slot.PromptText;
-        if (IncludePatient)
+        if (IncludePatient && !IsInteriorMode)
         {
             if (ShowToothChart)
                 yield return ToothChartSentence();
@@ -676,7 +694,7 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>첨부 칸 머리글 — 환자 입안이거나 환자를 '첨부 이미지의 환자'로 골랐으면 첨부가 곧 환자 사진이다.</summary>
     public string ReferenceLabel =>
-        IsMouthMode || PatientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey ? "환자 이미지 (첨부)" : "참고 이미지 (첨부)";
+        IsMouthMode || (IsSceneMode && PatientGender.Selected.Key == PromptLibrary.PatientFromReferenceKey) ? "환자 이미지 (첨부)" : "참고 이미지 (첨부)";
 
     private GenerationKind Kind => IsVideoKind ? GenerationKind.Video : GenerationKind.Image;
 
@@ -690,7 +708,8 @@ public partial class MainWindowViewModel : ObservableObject
 
     public string FinalPrompt => PromptBuilder.Build(
         Kind, ContinueChat, SelectedStyle, null, SelectedAspect,
-        Rules.Where(r => r.IsOn && !(r.Rule.TreatmentOnly && IsNonTreatmentSituation)).Select(r => r.Rule),
+        Rules.Where(r => r.IsOn && !(r.Rule.TreatmentOnly && (IsNonTreatmentSituation || IsInteriorMode))
+            && !(r.Rule.SkipInInterior && IsInteriorMode)).Select(r => r.Rule),
         FreeText, OptionSentences().Append(ReferenceStyleSentence));
 
     partial void OnSelectedStyleChanged(PromptPreset value)
@@ -1092,7 +1111,7 @@ public partial class MainWindowViewModel : ObservableObject
                     ReferenceImages = item.References,
                     Kind = item.Kind,
                     NewChat = item.NewChat,
-                    OutputPathWithoutExtension = UniquePath(Path.Combine(folder, Sanitize(item.Name))),
+                    OutputPathWithoutExtension = UniquePath(Path.Combine(folder, $"{NextNumber(folder):000}_{Sanitize(item.Name)}")),
                 };
 
                 var result = await _generation.GenerateAsync(item.Provider, request, progress, _cts.Token);
@@ -1142,6 +1161,23 @@ public partial class MainWindowViewModel : ObservableObject
         foreach (var c in Path.GetInvalidFileNameChars())
             name = name.Replace(c, '_');
         return name;
+    }
+
+    /// <summary>폴더에서 '숫자_' 로 시작하는 파일 중 가장 큰 번호 + 1. 이름순 정렬이 곧 생성 순서가 되게 한다.</summary>
+    private static int NextNumber(string folder)
+    {
+        var max = 0;
+        if (Directory.Exists(folder))
+        {
+            foreach (var file in Directory.EnumerateFiles(folder))
+            {
+                var name = Path.GetFileName(file);
+                var underscore = name.IndexOf('_');
+                if (underscore is > 0 and <= 5 && int.TryParse(name.AsSpan(0, underscore), out var n) && n > max)
+                    max = n;
+            }
+        }
+        return max + 1;
     }
 
     /// <summary>같은 이름이 있으면 _2, _3 을 붙인다(덮어쓰지 않는다).</summary>
