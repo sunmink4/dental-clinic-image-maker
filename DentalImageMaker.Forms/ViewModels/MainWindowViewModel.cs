@@ -936,6 +936,14 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenResult(ResultItem item) => OpenPath(item.Path);
 
+    /// <summary>결과 그림을 만든 프롬프트를 창에 보여 준다(결과 칸 오른쪽 클릭).</summary>
+    [RelayCommand]
+    private void ShowResultPrompt(ResultItem item)
+    {
+        var window = new PromptWindow(item.FileName, item.Prompt) { Owner = System.Windows.Application.Current.MainWindow };
+        window.ShowDialog();
+    }
+
     [RelayCommand]
     private void OpenOutputFolder()
     {

@@ -1283,33 +1283,40 @@
                                     </ListBox.ItemsPanel>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Width="140" ToolTip="{Binding Prompt}">
-                                                <!--  그림을 누르면 연다. 오른쪽 클릭: 참고 이미지로 첨부.  -->
+                                            <!--  그림을 누르면 연다. 카드 어디든 오른쪽 클릭: 열기 · 프롬프트 보기 · 참고 이미지로 첨부.  -->
+                                            <StackPanel
+                                                Width="140"
+                                                Background="Transparent"
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                ToolTip="{Binding Prompt}">
+                                                <StackPanel.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="열기" />
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.ShowResultPromptCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="프롬프트 보기" />
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.UseResultAsReferenceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="참고 이미지로 첨부" />
+                                                    </ContextMenu>
+                                                </StackPanel.ContextMenu>
                                                 <Border
                                                     Height="100"
                                                     Background="#1E1E1E"
                                                     BorderBrush="#3C3C3C"
                                                     BorderThickness="1"
-                                                    Cursor="Hand"
-                                                    Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}">
+                                                    Cursor="Hand">
                                                     <Border.InputBindings>
                                                         <MouseBinding
                                                             Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                             CommandParameter="{Binding}"
                                                             Gesture="LeftClick" />
                                                     </Border.InputBindings>
-                                                    <Border.ContextMenu>
-                                                        <ContextMenu>
-                                                            <MenuItem
-                                                                Command="{Binding PlacementTarget.Tag.OpenResultCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                                CommandParameter="{Binding}"
-                                                                Header="열기" />
-                                                            <MenuItem
-                                                                Command="{Binding PlacementTarget.Tag.UseResultAsReferenceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-                                                                CommandParameter="{Binding}"
-                                                                Header="참고 이미지로 첨부" />
-                                                        </ContextMenu>
-                                                    </Border.ContextMenu>
                                                     <Grid>
                                                         <TextBlock
                                                             HorizontalAlignment="Center"

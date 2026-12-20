@@ -1,0 +1,67 @@
+<support:DentalWindow
+    x:Class="DentalImageMaker.Forms.UI.Views.PromptWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:support="clr-namespace:DentalImageMaker.Support.UI.Units;assembly=DentalImageMaker.Support"
+    Title="프롬프트 보기"
+    Width="640"
+    Height="520"
+    MinWidth="400"
+    MinHeight="260"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner">
+
+    <support:DentalWindow.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/DentalImageMaker.Forms;component/Themes/SharedStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </support:DentalWindow.Resources>
+
+    <DockPanel Margin="16,8,16,14">
+        <TextBlock
+            x:Name="FileName"
+            Margin="0,0,0,8"
+            DockPanel.Dock="Top"
+            FontSize="12"
+            Foreground="#CCCCCC"
+            TextTrimming="CharacterEllipsis" />
+
+        <DockPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
+            <TextBlock
+                x:Name="Status"
+                VerticalAlignment="Center"
+                FontSize="12"
+                Foreground="#E0A040"
+                TextTrimming="CharacterEllipsis" />
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <Button
+                    x:Name="CopyButton"
+                    Width="90"
+                    Height="30"
+                    Click="OnCopyClick"
+                    Content="복사"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+                <Button
+                    Width="90"
+                    Height="30"
+                    Margin="8,0,0,0"
+                    Click="OnCloseClick"
+                    Content="닫기"
+                    Style="{StaticResource SecondaryButtonStyle}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!--  읽기 전용: 골라서 복사할 수 있게 TextBox 로 둔다.  -->
+        <TextBox
+            x:Name="PromptText"
+            AcceptsReturn="True"
+            HorizontalScrollBarVisibility="Disabled"
+            IsReadOnly="True"
+            Style="{StaticResource DarkTextBoxStyle}"
+            TextWrapping="Wrap"
+            VerticalContentAlignment="Top"
+            VerticalScrollBarVisibility="Auto" />
+    </DockPanel>
+</support:DentalWindow>

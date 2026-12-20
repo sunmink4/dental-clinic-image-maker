@@ -180,7 +180,7 @@ public partial class MainWindowViewModel
     {
         // 지난 랜덤 그림을 결과 칸에 되살린다(껐다 켜도 좋아요를 누를 수 있게). 최근 30장, 새것이 앞.
         foreach (var entry in _settings.DailyHistory.Where(e => !e.Deleted).TakeLast(30).Where(e => File.Exists(e.Path)))
-            Results.Insert(0, new ResultItem(entry.Path, AiProvider.Gemini, "", entry.Picks) { IsLiked = entry.Liked });
+            Results.Insert(0, new ResultItem(entry.Path, AiProvider.Gemini, entry.Prompt, entry.Picks) { IsLiked = entry.Liked });
     }
 
     /// <summary>지금 랜덤 조합을 N장 만든다(타이틀바 · 결과 칸 버튼).</summary>
@@ -353,7 +353,7 @@ public partial class MainWindowViewModel
         var file = files.FirstOrDefault();
         if (file is null || item.Picks is null)
             return;
-        _settings.DailyHistory.Add(new TasteEntry { Path = file, Date = Today, Picks = new(item.Picks), Manual = item.Manual });
+        _settings.DailyHistory.Add(new TasteEntry { Path = file, Date = Today, Picks = new(item.Picks), Manual = item.Manual, Prompt = item.Prompt });
         while (_settings.DailyHistory.Count > HistoryLimit)
             _settings.DailyHistory.RemoveAt(0);
         _settings.Save();
@@ -368,7 +368,7 @@ public partial class MainWindowViewModel
         item.IsLiked = !item.IsLiked;
         var entry = _settings.DailyHistory.FirstOrDefault(e => string.Equals(e.Path, item.Path, StringComparison.OrdinalIgnoreCase));
         if (entry is null)
-            _settings.DailyHistory.Add(entry = new TasteEntry { Path = item.Path, Date = Today, Picks = new(item.Picks) });
+            _settings.DailyHistory.Add(entry = new TasteEntry { Path = item.Path, Date = Today, Picks = new(item.Picks), Prompt = item.Prompt });
         entry.Liked = item.IsLiked;
         _settings.Save();
         OnPropertyChanged(nameof(TasteSummary));
@@ -401,7 +401,7 @@ public partial class MainWindowViewModel
         {
             var entry = _settings.DailyHistory.FirstOrDefault(e => string.Equals(e.Path, item.Path, StringComparison.OrdinalIgnoreCase));
             if (entry is null)
-                _settings.DailyHistory.Add(entry = new TasteEntry { Path = item.Path, Date = Today, Picks = new(item.Picks) });
+                _settings.DailyHistory.Add(entry = new TasteEntry { Path = item.Path, Date = Today, Picks = new(item.Picks), Prompt = item.Prompt });
             entry.Liked = false;
             entry.Deleted = true;
             entry.DeletedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm");

@@ -151,6 +151,9 @@ public sealed class TasteEntry
     public Dictionary<string, string> Picks { get; set; } = [];
     public bool Liked { get; set; }
 
+    /// <summary>이 그림을 만든 프롬프트(결과 칸 '프롬프트 보기'). 이 기록이 생기기 전 그림은 빈 값.</summary>
+    public string Prompt { get; set; } = "";
+
     /// <summary>랜덤이 아니라 내가 직접 골라 생성한 그림. 좋아요와 거의 같게 친다(직접 고른 것이 곧 취향).</summary>
     public bool Manual { get; set; }
 
