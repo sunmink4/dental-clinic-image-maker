@@ -46,8 +46,8 @@ public partial class MainWindowViewModel : ObservableObject
         _selectedStyle = Styles.FirstOrDefault(s => s.Name == settings.StyleName) ?? Styles[0];
         _selectedAspect = AspectRatios[0];
         EditRequests = new(settings.EditRequests.Where(r => !string.IsNullOrWhiteSpace(r)));
-        // 첨부를 넣고 빼면 '첨부는 참고만, 화풍대로' 문장이 붙고 빠진다.
-        References.CollectionChanged += (_, _) => OnPropertyChanged(nameof(FinalPrompt));
+        // 첨부를 넣고 빼면 첨부 문장이 붙고 빠지고, 첨부가 대신 정하는 칸(구도 · 포즈)이 숨고 나타난다.
+        References.CollectionChanged += (_, _) => ApplySituation();
         _provider = settings.LastProvider;
         _outputFolder = settings.OutputFolder;
         _isSettingsPanelOpen = settings.SettingsPanelOpen;
@@ -121,7 +121,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (e.PropertyName != nameof(OptionSlot.Selected) || sender is not OptionSlot slot)
             return;
-        if (slot == Situation || OmitDrivers.Contains(slot.Id))
+        if (slot == Situation || slot.Id == ReferenceUseId || OmitDrivers.Contains(slot.Id))
             ApplySituation();
         if (VariantDrivers.Contains(slot.Id))
             SyncVariants();
@@ -198,7 +198,7 @@ public partial class MainWindowViewModel : ObservableObject
     public bool IncludePatient => IsIncluded("patient");
 
     /// <summary>프롬프트 조립에서 자리를 따로 정해 둔 기본 묶음. 그 밖의 묶음(사용자 · 팩에 새로 더한 묶음)은 인물 뒤에 붙는다.</summary>
-    private static readonly string[] KnownGroups = ["situation", "dentist", "hygienist", "patient", "treatment", "mouth", "interior", "camera"];
+    private static readonly string[] KnownGroups = ["situation", ReferenceGroupId, "dentist", "hygienist", "patient", "treatment", "mouth", "interior", "camera"];
 
     /// <summary>칸 구성 편집에서 숨긴 칸이거나 숨긴 묶음의 칸인지.</summary>
     private bool IsLayoutHidden(OptionSlot slot) =>
@@ -241,6 +241,15 @@ public partial class MainWindowViewModel : ObservableObject
 
     /// <summary>카메라 구도 칸들. 칸을 누르면 예제 그림 카드가 있는 선택 창이 뜬다.</summary>
     public IReadOnlyList<OptionSlot> CameraSlots => Groups["camera"];
+
+    /// <summary>첨부 이미지 쓰임 묶음(따라 할 것 · 뺄 것). 예전 사용자 팩에 없으면 빈 목록.</summary>
+    private const string ReferenceGroupId = "reference";
+    private const string ReferenceUseId = "reference.use";
+    private IReadOnlyList<OptionSlot> ReferenceSlots => Groups.GetValueOrDefault(ReferenceGroupId) ?? [];
+
+    /// <summary>고른 '첨부에서 따라 할 것'. 첨부가 없거나 지정 안 함이면 null.</summary>
+    private OptionSlot? ActiveReferenceUse =>
+        References.Count > 0 ? ReferenceSlots.FirstOrDefault(s => s.Id == ReferenceUseId && s.IsVisible && s.IsSet) : null;
 
     // 치과 장면 로직(상황 · 첨부 환자)이 직접 보는 칸.
     private OptionSlot Situation => SlotById("treatment.situation");
@@ -294,11 +303,16 @@ public partial class MainWindowViewModel : ObservableObject
         var hidden = SceneTarget == SceneTarget.Scene
             ? PromptLibrary.SituationHiddenSlots.GetValueOrDefault(Situation.Selected.Key) ?? []
             : [];
+        // 첨부에서 구도 · 포즈를 따르면 같은 것을 정하는 칸은 모순이라 숨긴다.
+        var referenceHidden = References.Count > 0
+            && ReferenceSlots.FirstOrDefault(s => s.Id == ReferenceUseId && !IsLayoutHidden(s)) is { } use
+                ? Pack.ReferenceHides.GetValueOrDefault(use.Selected.Key) ?? []
+                : [];
         foreach (var group in Pack.Groups)
         {
             var modeShown = group.Mode.Shows(SceneTarget);
             foreach (var slot in Groups[group.Id].Where(s => !s.VideoOnly))
-                slot.IsVisible = modeShown && !hidden.Contains(slot.Id)
+                slot.IsVisible = modeShown && !hidden.Contains(slot.Id) && !referenceHidden.Contains(slot.Id)
                     && !(IsMouthMode && slot.Definition.HiddenInMouthMode)
                     && !(IsInteriorMode && slot.Definition.HiddenInInterior);
         }
@@ -527,6 +541,12 @@ public partial class MainWindowViewModel : ObservableObject
         // 지금 장면에 보이는 묶음의 머리 문장(팩의 lead, 예: 치과 내부 → 공간이 주제)을 맨 앞에 둔다.
         foreach (var group in GroupViews.Where(g => g.IsModeShown && g.IsIncluded && !string.IsNullOrWhiteSpace(g.Group.Lead)))
             yield return group.Group.Lead;
+        // 첨부를 어디에 쓰는지 먼저 말한다. '뺄 것'은 이어서 보내기(이전 그림 수정)에도 맞는다.
+        if (ActiveReferenceUse is { } use)
+            yield return use.PromptText;
+        if (References.Count > 0 || ContinueChat)
+            foreach (var slot in ReferenceSlots.Where(s => s.Id != ReferenceUseId && s.IsVisible))
+                yield return slot.PromptText;
         foreach (var slot in SituationSlots.Concat(MouthSlots).Concat(InteriorSlots).Concat(TreatmentSlots).Where(s => s.IsVisible))
             yield return slot.PromptText;
         if (IncludePatient && !IsInteriorMode)
@@ -703,7 +723,9 @@ public partial class MainWindowViewModel : ObservableObject
     /// </summary>
     private string? ReferenceStyleSentence =>
         References.Count > 0 && !string.IsNullOrWhiteSpace(SelectedStyle?.Before) && !SelectedStyle.IsPhoto
-            ? "Use the attached image only as a reference for the person's identity and the composition; draw the final image entirely in the art style described above, not as a photograph."
+            ? ActiveReferenceUse is not null
+                ? "Draw the final image entirely in the art style described above, not as a photograph."
+                : "Use the attached image only as a reference for the person's identity and the composition; draw the final image entirely in the art style described above, not as a photograph."
             : null;
 
     public string FinalPrompt => PromptBuilder.Build(

@@ -52,6 +52,18 @@
       ]
     },
     {
+      "id": "reference",
+      "title": "첨부 이미지 쓰임",
+      "hint": "아래 참고 이미지를 어디에 쓸지 정한다. 첨부가 없으면 붙지 않는다('첨부에서 뺄 것'은 이어서 보내기에도 붙는다). 랜덤 생성에는 쓰지 않는다.",
+      "mode": "all",
+      "top": true,
+      "footer": "구도 · 포즈를 첨부에서 따르면 겹치는 카메라 · 자세 칸은 숨겨지고 프롬프트에서도 빠진다. '(이어서)'는 이어서 보내기를 켜고 쓴다.",
+      "slots": [
+        {"id": "reference.use", "title": "첨부에서 따라 할 것", "options": "referenceUses"},
+        {"id": "reference.drop", "title": "첨부에서 뺄 것", "options": "referenceDrops"}
+      ]
+    },
+    {
       "id": "dentist",
       "title": "치과의사",
       "header": "치과의사 (주인공)",
@@ -148,9 +160,20 @@
   "facesHiddenKeys": ["view.ots_faceless"],
   "closeUpKeys": ["mframe.teeth", "mframe.lips", "mframe.nose_mouth", "mframe.nose_chin", "mframe.below_eyes", "shot.ecu"],
   "slotSets": {
+    "refCamera": ["camera.view", "camera.angle", "camera.shot", "mouth.frame", "mouth.view", "camera.head", "interior.view"],
+    "refPose": ["camera.head", "camera.headroll", "patient.state", "room.recline"],
     "mouth": ["mouth.frame", "mouth.view", "camera.head", "camera.headroll", "mouth.open", "mouth.cheek", "mouth.hands"],
     "oral": ["treatment.kind", "treatment.tooth", "treatment.detail", "patient.chart", "@mouth"],
     "outOfChair": ["@oral", "room.chair", "room.recline", "patient.cover", "patient.state"]
+  },
+  "referenceHides": {
+    "ref.pose_comp": ["@refCamera", "@refPose"],
+    "ref.comp": ["@refCamera"],
+    "ref.pose": ["@refPose"],
+    "ref.swap_people": ["@refCamera", "@refPose"],
+    "ref.prev_pose": ["@refCamera", "@refPose"],
+    "ref.prev_patient": ["@refCamera", "@refPose"],
+    "ref.prev_background": ["@refCamera", "@refPose"]
   },
   "situationHides": {
     "situ.consult": ["@oral", "room.recline"],
@@ -346,6 +369,24 @@
     }
   ],
   "lists": {
+    "referenceUses": [
+      "none",
+      {"key": "ref.pose_comp", "name": "구도 + 포즈만 따라 하기", "text": "Use the attached image only as a reference for composition and pose: match its camera angle, framing, distance, and every person's body position, head direction and hand placement. Do not copy the faces, identity, clothing, colors or room from the attached image. This takes priority over any other instruction about camera, positions or hands."},
+      {"key": "ref.comp", "name": "구도만 따라 하기", "text": "Use the attached image only as a reference for composition: match its camera angle, framing, distance and where the subjects sit in the frame. Do not copy the faces, identity, clothing, colors or room from the attached image. This takes priority over any other instruction about the camera."},
+      {"key": "ref.pose", "name": "포즈만 따라 하기", "text": "Use the attached image only as a reference for pose: match every person's body position, head direction, hand placement and how the instruments are held. Do not copy the faces, identity, clothing, colors or room from the attached image. This takes priority over any other instruction about positions or hands."},
+      {"key": "ref.swap_people", "name": "첨부 장면 그대로, 인물만 설정대로", "text": "Recreate the attached image with the same composition, poses, instruments, lighting and room, but replace the people with new fictional people who match the descriptions in this prompt and do not resemble the people in the attached image. This takes priority over any other instruction about camera, positions or hands."},
+      {"key": "ref.background", "name": "배경(공간)만 따라 하기", "text": "Use the attached image only as a reference for the background: match its room, furniture, equipment, wall colors and lighting. Do not copy the people, poses or camera angle from it."},
+      {"key": "ref.prev_pose", "name": "이전 그림을 첨부 구도 · 포즈로 (이어서)", "text": "Redraw the previous image in this chat, keeping its people, clothing, room and art style, but change the composition and poses to match the attached image: same camera angle, framing, body positions and hand placement. Do not copy the faces, identity, clothing, colors or room from the attached image. This takes priority over any other instruction about camera, positions or hands."},
+      {"key": "ref.prev_patient", "name": "이전 그림의 환자를 첨부 사람으로 (이어서)", "text": "Redraw the previous image in this chat with the same composition, poses, staff, room and art style, but make the patient the same person as in the attached image. Use the attached image only for the patient's face and hair."},
+      {"key": "ref.prev_background", "name": "첨부 장면에 배경만 이전 그림으로 (이어서)", "text": "Recreate the composition and poses of the attached image, but set the scene in the room from the previous image in this chat: same walls, furniture, equipment and lighting. This takes priority over any other instruction about camera, positions or hands."}
+    ],
+    "referenceDrops": [
+      "none",
+      {"key": "refdrop.loupes", "name": "루페 빼기", "text": "Nobody wears dental loupes or a headlamp, even if the attached or previous image shows them."},
+      {"key": "refdrop.glasses", "name": "루페 + 안경 빼기", "text": "Nobody wears dental loupes, a headlamp, glasses or goggles, even if the attached or previous image shows them."},
+      {"key": "refdrop.faceshield", "name": "페이스 실드 빼기", "text": "Nobody wears a face shield or face guard, even if the attached or previous image shows one."},
+      {"key": "refdrop.both", "name": "루페 + 페이스 실드 빼기", "text": "Nobody wears dental loupes, a headlamp, a face shield or a face guard, even if the attached or previous image shows them."}
+    ],
     "dentistSexes": [
       {"key": "gender.f", "name": "여성", "text": "The main character is the dentist: a Korean woman with a natural Korean face."},
       {"key": "gender.m", "name": "남성", "text": "The main character is the dentist: a Korean man with a natural Korean face."}

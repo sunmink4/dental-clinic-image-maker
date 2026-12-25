@@ -146,6 +146,9 @@ public sealed class PromptPack
     /// <summary>상황 키 → 그 상황에서 숨길 칸 Id(묶음 이름 @… 은 풀어 둔다).</summary>
     public required IReadOnlyDictionary<string, string[]> SituationHides { get; init; }
 
+    /// <summary>첨부 이미지 쓰임 키 → 첨부가 대신 정하므로 숨길 칸 Id. 예전 사용자 팩에는 없어 빈 표가 된다.</summary>
+    public required IReadOnlyDictionary<string, string[]> ReferenceHides { get; init; }
+
     /// <summary>고르면 의료진 얼굴이 화면 밖으로 나가는 선택지 키.</summary>
     public required IReadOnlySet<string> FacesHiddenKeys { get; init; }
 
@@ -282,6 +285,8 @@ public sealed class PromptPack
         var sets = Obj(root, "slotSets").ToDictionary(p => p.Key, p => Strings(p.Value));
         var hides = Obj(root, "situationHides")
             .ToDictionary(p => p.Key, p => ExpandSets(Strings(p.Value), sets).Distinct().ToArray());
+        var referenceHides = (root["referenceHides"]?.AsObject() ?? [])
+            .ToDictionary(p => p.Key, p => ExpandSets(Strings(p.Value), sets).Distinct().ToArray());
 
         var snippets = (root["snippets"]?.AsObject() ?? []).ToDictionary(p => p.Key, p => p.Value?.GetValue<string>() ?? "");
         string Fill(string text) => snippets.Aggregate(text, (t, s) => t.Replace("{{" + s.Key + "}}", s.Value));
@@ -294,6 +299,7 @@ public sealed class PromptPack
             Lists = lists,
             Groups = groups,
             SituationHides = hides,
+            ReferenceHides = referenceHides,
             FacesHiddenKeys = Strings(root["facesHiddenKeys"]).ToHashSet(),
             CloseUpKeys = Strings(root["closeUpKeys"]).ToHashSet(),
             Styles = Array(root, "styles")

@@ -237,7 +237,7 @@ public partial class MainWindowViewModel
             // 그래서 보이는지는 칸마다 그때 확인한다(숨은 칸은 프롬프트에 안 들어가니 뽑지 않는다).
             foreach (var slot in slots)
             {
-                if (slot.VideoOnly || !slot.IsVisible)
+                if (slot.VideoOnly || !slot.IsVisible || ReferenceSlots.Contains(slot))
                     continue;
                 var options = slot.Options.Where(o => o.Key != PromptLibrary.PatientFromReferenceKey).ToList();
                 if (options.Count > 0)
@@ -282,7 +282,7 @@ public partial class MainWindowViewModel
             [ModeKey] = SceneKey(SceneTarget),
             [StyleKey] = SelectedStyle?.Name ?? "",
         };
-        foreach (var slot in AllSlots.Where(s => s.IsVisible && !s.VideoOnly))
+        foreach (var slot in AllSlots.Where(s => s.IsVisible && !s.VideoOnly && !ReferenceSlots.Contains(s)))
             picks[slot.Id] = slot.Selected.Key;
         return picks;
     }
