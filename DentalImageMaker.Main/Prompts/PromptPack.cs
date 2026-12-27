@@ -159,6 +159,9 @@ public sealed class PromptPack
     public required IReadOnlyList<PromptRule> Rules { get; init; }
     public required IReadOnlyList<AspectRatio> AspectRatios { get; init; }
 
+    /// <summary>연속 장면(방문 → 진료 → 귀가)의 기본 장면. 예전 사용자 팩에는 없어 빈 목록이 된다.</summary>
+    public required IReadOnlyList<StoryScene> Story { get; init; }
+
     public SlotGroup Group(string id) =>
         Groups.FirstOrDefault(g => g.Id == id) ?? throw new KeyNotFoundException($"팩에 없는 묶음입니다: {id}");
 
@@ -307,6 +310,9 @@ public sealed class PromptPack
                 .ToList(),
             Rules = Array(root, "rules")
                 .Select(n => new PromptRule(Str(n, "name"), Fill(Str(n, "text")), Bool(n, "on"), Bool(n, "treatmentOnly"), Bool(n, "skipInInterior")))
+                .ToList(),
+            Story = (root["story"]?.AsArray() ?? [])
+                .Select(n => new StoryScene(Str(n, "key"), Str(n, "name"), Fill(Str(n, "text")), Bool(n, "treatment")))
                 .ToList(),
             AspectRatios = Array(root, "aspectRatios")
                 .Select(n => new AspectRatio(Str(n, "name"), OptStr(n, "text") ?? ""))

@@ -444,6 +444,8 @@
                             </StackPanel.Resources>
                             <Button CommandParameter="panel" Content="{Binding SettingsPanelMenuText}" />
                             <Border Height="1" Margin="8,4" Background="#3C3C3C" />
+                            <Button CommandParameter="story" Content="연속 장면 만들기…" ToolTip="그림 한 장을 기준으로 접수 → 상담 → 치료 → 귀가까지 같은 인물 · 화풍으로 이어 만든다" />
+                            <Border Height="1" Margin="8,4" Background="#3C3C3C" />
                             <Button CommandParameter="layout" Content="칸 구성 편집…" ToolTip="묶음 · 칸 · 하위 묶음(복장 등)을 보이고 숨기거나 새로 만든다" />
                             <Button CommandParameter="lists" Content="선택지 목록 편집…" ToolTip="칸의 선택지를 더하고 빼거나 고친다" />
                             <Button CommandParameter="taste" Content="취향 관리…" ToolTip="좋아요로 학습된 선택지를 보고, 원하지 않는 것을 뺀다" />
@@ -1283,7 +1285,7 @@
                                     </ListBox.ItemsPanel>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <!--  그림을 누르면 연다. 카드 어디든 오른쪽 클릭: 열기 · 프롬프트 보기 · 참고 이미지로 첨부.  -->
+                                            <!--  그림을 누르면 연다. 카드 어디든 오른쪽 클릭: 열기 · 프롬프트 보기 · 참고 이미지로 첨부 · 연속 장면.  -->
                                             <StackPanel
                                                 Width="140"
                                                 Background="Transparent"
@@ -1303,6 +1305,10 @@
                                                             Command="{Binding PlacementTarget.Tag.UseResultAsReferenceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                                             CommandParameter="{Binding}"
                                                             Header="참고 이미지로 첨부" />
+                                                        <MenuItem
+                                                            Command="{Binding PlacementTarget.Tag.MakeStoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                            CommandParameter="{Binding}"
+                                                            Header="이 그림으로 연속 장면 만들기…" />
                                                     </ContextMenu>
                                                 </StackPanel.ContextMenu>
                                                 <Border

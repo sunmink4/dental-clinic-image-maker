@@ -89,6 +89,9 @@ public sealed class AppSettings
     /// <summary>랜덤 · 직접 생성으로 받은 그림과 그 조합, 좋아요 · 삭제 여부. 좋아요 · 직접 생성은 올리고 삭제는 내리는 가중치가 된다.</summary>
     public List<TasteEntry> DailyHistory { get; set; } = [];
 
+    /// <summary>연속 장면 창의 장면 순서 · 켬 · 고친 글 · 구도 그림. 비어 있으면 팩의 기본 장면을 쓴다.</summary>
+    public List<StorySceneSetting> StoryScenes { get; set; } = [];
+
     public static AppSettings Load()
     {
         try
@@ -141,6 +144,18 @@ public sealed class CustomRule
 {
     public string Text { get; set; } = "";
     public bool IsOn { get; set; } = true;
+}
+
+/// <summary>연속 장면 한 컷의 설정. Text 가 null 이면 팩의 글을 그대로 쓴다(팩이 바뀌면 따라간다).</summary>
+public sealed class StorySceneSetting
+{
+    public string Key { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Text { get; set; }
+    public bool IsOn { get; set; } = true;
+
+    /// <summary>구도 · 포즈만 따라 할 그림 경로. 없으면 빈 값.</summary>
+    public string Composition { get; set; } = "";
 }
 
 /// <summary>랜덤 조합 그림 한 장: 파일, 칸 Id → 선택지 Key(화풍은 "style" → 이름), 좋아요.</summary>

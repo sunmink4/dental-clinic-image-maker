@@ -645,6 +645,7 @@ public partial class MainWindowViewModel : ObservableObject
             case "layout": EditLayout(); break;
             case "lists": EditLists(null); break;
             case "taste": ManageTaste(); break;
+            case "story": _ = MakeStoryAsync(null); break;
             case "pack": OpenPromptPack(); break;
             case "sites": OpenSiteSettings(); break;
         }
@@ -893,30 +894,7 @@ public partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            var added = 0;
-            if (System.Windows.Clipboard.ContainsFileDropList())
-            {
-                foreach (string? file in System.Windows.Clipboard.GetFileDropList())
-                    if (file is not null && IsImageFile(file))
-                        added += AddReference(file);
-            }
-            else if (System.Windows.Clipboard.ContainsImage() && System.Windows.Clipboard.GetImage() is { } bitmap)
-            {
-                Directory.CreateDirectory(ClipboardFolder);
-                var path = Path.Combine(ClipboardFolder, $"paste_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
-                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-                using (var stream = File.Create(path))
-                    encoder.Save(stream);
-                added += AddReference(path);
-            }
-            else if (System.Windows.Clipboard.ContainsText())
-            {
-                var text = System.Windows.Clipboard.GetText().Trim().Trim('"');
-                if (File.Exists(text) && IsImageFile(text))
-                    added += AddReference(text);
-            }
-
+            var added = ReadClipboardImages().Sum(AddReference);
             Status = added > 0 ? $"클립보드에서 참고 이미지 {added}장을 넣었습니다." : "클립보드에 그림이 없습니다.";
         }
         catch (Exception ex)
@@ -924,6 +902,35 @@ public partial class MainWindowViewModel : ObservableObject
             // 다른 프로그램이 클립보드를 잡고 있으면 실패할 수 있다.
             Status = "클립보드를 읽지 못했습니다: " + ex.Message;
         }
+    }
+
+    /// <summary>클립보드의 그림 파일 경로들(비트맵은 PNG 로 저장해 그 경로). 그림이 없으면 빈 목록.</summary>
+    private static List<string> ReadClipboardImages()
+    {
+        var files = new List<string>();
+        if (System.Windows.Clipboard.ContainsFileDropList())
+        {
+            foreach (string? file in System.Windows.Clipboard.GetFileDropList())
+                if (file is not null && IsImageFile(file))
+                    files.Add(file);
+        }
+        else if (System.Windows.Clipboard.ContainsImage() && System.Windows.Clipboard.GetImage() is { } bitmap)
+        {
+            Directory.CreateDirectory(ClipboardFolder);
+            var path = Path.Combine(ClipboardFolder, $"paste_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(path))
+                encoder.Save(stream);
+            files.Add(path);
+        }
+        else if (System.Windows.Clipboard.ContainsText())
+        {
+            var text = System.Windows.Clipboard.GetText().Trim().Trim('"');
+            if (File.Exists(text) && IsImageFile(text))
+                files.Add(text);
+        }
+        return files;
     }
 
     /// <summary>붙여 넣은 그림을 저장하는 곳(결과 폴더와 섞이지 않게 따로 둔다).</summary>

@@ -23,6 +23,9 @@ public sealed record PromptPreset(string Name, string Before, string After = "",
 /// </summary>
 public sealed record PromptRule(string Name, string Text, bool DefaultOn, bool TreatmentOnly = false, bool SkipInInterior = false);
 
+/// <summary>연속 장면의 한 컷. Treatment 면 진료 중 규칙(핸드피스 · 미러 등)도 붙는다.</summary>
+public sealed record StoryScene(string Key, string Name, string Text, bool Treatment = false);
+
 public sealed record AspectRatio(string Name, string Text)
 {
     public override string ToString() => Name;
